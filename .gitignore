@@ -1,0 +1,13 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+
+# Generated artifacts and signing material
+*.apk
+*.aab
+*.jks
+*.keystore
+*.hprof
