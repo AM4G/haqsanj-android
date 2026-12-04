@@ -85,8 +85,41 @@ data class ChatMessage(
     val fromUser: Boolean,
     val text: String,
     val citations: List<String> = emptyList(),
-    val stage: String? = null
+    val stage: String? = null,
+    val isError: Boolean = false,
+    val requiresAuth: Boolean = false
 )
+
+object ApiErrorParser {
+    fun extract(obj: JSONObject?, statusCode: Int = 0): String {
+        if (obj != null) {
+            val errObj = obj.optJSONObject("error")
+            if (errObj != null) {
+                val nestedMsg = errObj.optString("message").trim()
+                if (nestedMsg.isNotBlank()) return nestedMsg
+                val nestedDetail = errObj.optString("detail").trim()
+                if (nestedDetail.isNotBlank()) return nestedDetail
+            }
+            val rawErr = obj.opt("error")
+            if (rawErr is String && rawErr.isNotBlank() && !rawErr.trimStart().startsWith("{")) {
+                return rawErr.trim()
+            }
+            val msg = obj.optString("message").trim()
+            if (msg.isNotBlank()) return msg
+            val detail = obj.optString("detail").trim()
+            if (detail.isNotBlank()) return detail
+        }
+        return when (statusCode) {
+            401 -> "لطفاً ابتدا وارد حساب کاربری خود شوید."
+            403 -> "شما مجوز دسترسی به این بخش را ندارید."
+            404 -> "مورد درخواستی یافت نشد."
+            422 -> "اطلاعات واردشده معتبر نیست؛ لطفاً فیلدها را بررسی کنید."
+            429 -> "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید."
+            in 500..599 -> "سرور موقتاً در دسترس نیست؛ لطفاً لحظاتی بعد تلاش کنید."
+            else -> "خطا در ارتباط با سرور (کد $statusCode)"
+        }
+    }
+}
 
 data class ApiResult<T>(
     val ok: Boolean,
@@ -127,8 +160,7 @@ object SseEventParser {
                     if (label.isNotBlank()) Event.Stage(label) else Event.Ignored
                 }
                 type == "error" || obj.has("error") -> {
-                    val msg = obj.optString("error").ifBlank { obj.optString("message", "خطا در دریافت پاسخ") }
-                    Event.Error(msg)
+                    Event.Error(ApiErrorParser.extract(obj))
                 }
                 type == "done" -> Event.Done
                 obj.has("consultation_id") && !obj.has("delta") && !obj.has("content") && !obj.has("token") -> {
@@ -228,18 +260,7 @@ class HsaiApiClient(
                 if (resp.isSuccessful && okFlag) {
                     ApiResult(ok = true, data = parsed, statusCode = resp.code)
                 } else {
-                    val errMsg = parsed.optString("error")
-                        .ifBlank { parsed.optString("message") }
-                        .ifBlank { parsed.optJSONObject("error")?.optString("message") ?: "" }
-                        .ifBlank {
-                            when (resp.code) {
-                                401 -> "لطفاً ابتدا وارد حساب کاربری خود شوید."
-                                403 -> "دسترسی مجاز نیست."
-                                404 -> "مورد درخواستی یافت نشد."
-                                429 -> "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید."
-                                else -> "خطا در ارتباط با سرور (کد ${resp.code})"
-                            }
-                        }
+                    val errMsg = ApiErrorParser.extract(parsed, resp.code)
                     ApiResult(ok = false, data = parsed, error = errMsg, statusCode = resp.code)
                 }
             }
@@ -469,14 +490,8 @@ class HsaiApiClient(
             client.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     val raw = resp.body?.string().orEmpty()
-                    val parsedMsg = try {
-                        val o = JSONObject(raw)
-                        o.optString("error").ifBlank { o.optString("message") }
-                    } catch (_: Exception) { "" }
-                    val msg = parsedMsg.ifBlank {
-                        if (resp.code == 401) "برای ارسال پیام ابتدا وارد حساب کاربری شوید."
-                        else "خطا در سرویس گفت‌وگو (کد ${resp.code})"
-                    }
+                    val parsedObj = try { JSONObject(raw) } catch (_: Exception) { null }
+                    val msg = ApiErrorParser.extract(parsedObj, resp.code)
                     onError(msg)
                     return@withContext
                 }

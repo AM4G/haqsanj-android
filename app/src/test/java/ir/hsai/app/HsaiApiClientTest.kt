@@ -36,6 +36,12 @@ class HsaiApiClientTest {
     }
 
     @Test
+    fun errorParser_extractsNestedErrorMessageWithoutRawJson() {
+        val obj = org.json.JSONObject("""{"ok":false,"error":{"code":"UNAUTHORIZED","message":"لطفاً ابتدا وارد حساب کاربری خود شوید."}}""")
+        assertEquals("لطفاً ابتدا وارد حساب کاربری خود شوید.", ApiErrorParser.extract(obj, 401))
+    }
+
+    @Test
     fun documentDocxUrl_isFormattedProperly() {
         val client = HsaiApiClient()
         assertEquals("https://hsai.ir/api/v1/documents/42/docx", client.getDocumentDocxUrl("42"))

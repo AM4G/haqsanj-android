@@ -13,6 +13,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -310,11 +312,14 @@ private fun HaqSanjApp(api: HsaiApiClient, session: SessionManager) {
                 },
                 onError = { err ->
                     scope.launch(Dispatchers.Main) {
+                        val needsAuth = !isLoggedIn || err.contains("وارد حساب") || err.contains("UNAUTHORIZED", ignoreCase = true)
                         if (assistantIndex < messages.size) {
                             val fallback = if (acc.isNotEmpty()) acc.toString() else err
                             messages[assistantIndex] = messages[assistantIndex].copy(
                                 text = fallback,
-                                stage = null
+                                stage = null,
+                                isError = acc.isEmpty(),
+                                requiresAuth = needsAuth
                             )
                         }
                         notify(err)
@@ -718,11 +723,13 @@ private fun HsaTopBar(
 
 @Composable
 private fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 15.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content
-    )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -847,13 +854,14 @@ private fun ChatScreen(
     LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
         if (messages.isNotEmpty()) state.animateScrollToItem(messages.size + 2)
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 13.dp)) {
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), state = state, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 8.dp)) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.fillMaxSize().widthIn(max = 760.dp).padding(horizontal = 14.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), state = state, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 10.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Image(painterResource(R.drawable.hsai_logo), contentDescription = "لوگوی حق‌سنج", modifier = Modifier.size(58.dp))
-                    Text("سلام، چطور کمکتان کنم؟", color = Color(0xFFF8F7F4), fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("موضوع را به زبان خودتان بگویید؛ پاسخ همراه با مواد قانونی و قدم بعدی خواهد بود.", color = Muted, fontFamily = Vazir, textAlign = TextAlign.Center, fontSize = 10.sp, lineHeight = 17.sp)
+                    Image(painterResource(R.drawable.hsai_logo), contentDescription = "لوگوی حق‌سنج", modifier = Modifier.size(62.dp))
+                    Text("سلام، چطور کمکتان کنم؟", color = Color(0xFFF8F7F4), fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("موضوع را به زبان خودتان بگویید؛ پاسخ همراه با مواد قانونی و قدم بعدی خواهد بود.", color = Muted, fontFamily = Vazir, textAlign = TextAlign.Center, fontSize = 12.sp, lineHeight = 20.sp)
                 }
             }
             if (!isLoggedIn) {
@@ -864,78 +872,101 @@ private fun ChatScreen(
                         border = BorderStroke(1.dp, Color(0x44CE9F58)),
                         modifier = Modifier.fillMaxWidth().clickable { onNavigate("login") }
                     ) {
-                        Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Outlined.Lock, null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                            Text("برای ذخیره گفتگوها و استفاده کامل از دستیار، وارد حساب کاربری شوید.", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.weight(1f))
-                            Text("ورود", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Outlined.Lock, null, tint = GoldLight, modifier = Modifier.size(18.dp))
+                            Text("برای ارسال پیام و ذخیره گفتگوها، ابتدا وارد حساب کاربری شوید.", color = GoldLight, fontFamily = Vazir, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                            Text("ورود", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                     }
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf("پس گرفتن پول پیش", "معنی ابلاغیه ثنا", "تنظیم اظهارنامه").forEach { prompt ->
                         Surface(shape = CircleShape, color = Panel, border = BorderStroke(1.dp, Border), modifier = Modifier.clickable { onSend(prompt) }) {
-                            Text(prompt, color = Color(0xFFD8E0E2), fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                            Text(prompt, color = Color(0xFFD8E0E2), fontFamily = Vazir, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                         }
                     }
                 }
             }
-            items(messages) { message -> ChatBubble(message) }
+            items(messages) { message -> ChatBubble(message, onLoginClick = { onNavigate("login") }) }
         }
-        Surface(shape = RoundedCornerShape(18.dp), color = Panel2.copy(alpha = 0.86f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f)), shadowElevation = 10.dp, modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp)) {
-            Row(Modifier.padding(6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                IconButton(onClick = { onNavigate("scanner") }) { Icon(Icons.Outlined.AttachFile, contentDescription = "تحلیل تصویر", tint = Muted, modifier = Modifier.size(18.dp)) }
-                IconButton(onClick = { onNotify("برای تایپ صوتی از میکروفون صفحه‌کلید استفاده کنید") }) { Icon(Icons.Outlined.MicNone, contentDescription = "ورودی صوتی", tint = Muted, modifier = Modifier.size(18.dp)) }
+        Surface(shape = RoundedCornerShape(18.dp), color = Panel2.copy(alpha = 0.90f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), shadowElevation = 10.dp, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = { onNavigate("scanner") }) { Icon(Icons.Outlined.AttachFile, contentDescription = "تحلیل تصویر", tint = Muted, modifier = Modifier.size(20.dp)) }
+                IconButton(onClick = { onNotify("برای تایپ صوتی از میکروفون صفحه‌کلید استفاده کنید") }) { Icon(Icons.Outlined.MicNone, contentDescription = "ورودی صوتی", tint = Muted, modifier = Modifier.size(20.dp)) }
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("سؤال حقوقی‌تان را بنویسید…", fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 110.dp),
+                    placeholder = { Text("سؤال حقوقی‌تان را بنویسید…", fontFamily = Vazir, fontSize = 12.sp, color = Muted) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 120.dp),
                     shape = RoundedCornerShape(13.dp),
-                    textStyle = TextStyle(fontFamily = Vazir, fontSize = 11.sp, color = Color.White),
+                    textStyle = TextStyle(fontFamily = Vazir, fontSize = 13.sp, color = Color.White),
                     colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Gold),
                     maxLines = 4
                 )
                 IconButton(enabled = !isStreaming, onClick = { if (input.isNotBlank()) { onSend(input); input = "" } }) {
-                    Surface(shape = RoundedCornerShape(11.dp), color = if (isStreaming) Muted else Gold, modifier = Modifier.size(35.dp)) {
+                    Surface(shape = RoundedCornerShape(11.dp), color = if (isStreaming) Muted else Gold, modifier = Modifier.size(38.dp)) {
                         Box(contentAlignment = Alignment.Center) {
                             if (isStreaming) CircularProgressIndicator(color = Ink, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                            else Icon(Icons.Outlined.Send, contentDescription = "ارسال", tint = Ink, modifier = Modifier.size(17.dp))
+                            else Icon(Icons.Outlined.Send, contentDescription = "ارسال", tint = Ink, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
         }
-        Text("پاسخ هوشمند جایگزین بررسی وکیل در پرونده‌های حساس نیست.", modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp), textAlign = TextAlign.Center, color = Muted, fontFamily = Vazir, fontSize = 8.sp)
+        Text("پاسخ هوشمند جایگزین بررسی وکیل در پرونده‌های حساس نیست.", modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), textAlign = TextAlign.Center, color = Muted, fontFamily = Vazir, fontSize = 10.sp)
+    }
     }
 }
 
 @Composable
-private fun ChatBubble(message: ChatMessage) {
+private fun ChatBubble(message: ChatMessage, onLoginClick: () -> Unit) {
+    val bgColor = when {
+        message.fromUser -> Color(0x1ACE9F58)
+        message.isError -> Color(0x22D9534F)
+        else -> Panel
+    }
+    val borderColor = when {
+        message.fromUser -> Color(0x33CE9F58)
+        message.isError -> Color(0x55D9534F)
+        else -> Border
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.Start else Arrangement.End) {
         Surface(
             modifier = Modifier.fillMaxWidth(.88f),
             shape = RoundedCornerShape(16.dp),
-            color = if (message.fromUser) Color(0x1ACE9F58) else Panel,
-            border = BorderStroke(1.dp, if (message.fromUser) Color(0x33CE9F58) else Border)
+            color = bgColor,
+            border = BorderStroke(1.dp, borderColor)
         ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(if (message.fromUser) "شما" else "دستیار حق‌سنج", color = if (message.fromUser) GoldLight else Color(0xFFB9D6CE), fontFamily = Vazir, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (message.fromUser) "شما" else "دستیار حق‌سنج",
+                    color = if (message.fromUser) GoldLight else if (message.isError) Color(0xFFF0A19E) else Color(0xFFB9D6CE),
+                    fontFamily = Vazir,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 if (!message.stage.isNullOrBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CircularProgressIndicator(color = GoldLight, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
-                        Text(message.stage, color = GoldLight, fontFamily = Vazir, fontSize = 9.sp)
+                        CircularProgressIndicator(color = GoldLight, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+                        Text(message.stage, color = GoldLight, fontFamily = Vazir, fontSize = 11.sp)
                     }
                 }
                 if (message.text.isNotBlank()) {
-                    Text(message.text, color = Color(0xFFE8ECEE), fontFamily = Vazir, fontSize = 10.sp, lineHeight = 18.sp)
+                    Text(message.text, color = Color(0xFFE8ECEE), fontFamily = Vazir, fontSize = 12.sp, lineHeight = 22.sp)
+                }
+                if (message.requiresAuth) {
+                    GoldButton("ورود به حساب کاربری", icon = Icons.Outlined.Lock, onClick = onLoginClick)
                 }
                 if (message.citations.isNotEmpty()) {
                     Divider(color = Border)
-                    Text("استنادهای قانونی:", color = Color(0xFFA8D8C9), fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 8.sp)
+                    Text("استنادهای قانونی:", color = Color(0xFFA8D8C9), fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                     message.citations.forEach { cite ->
-                        Text("• $cite", color = Color(0xFFA8D8C9), fontFamily = Vazir, fontSize = 8.sp)
+                        Text("• $cite", color = Color(0xFFA8D8C9), fontFamily = Vazir, fontSize = 10.sp)
                     }
                 }
             }
