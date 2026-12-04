@@ -1,10 +1,13 @@
 package ir.hsai.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -32,46 +35,39 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MicNone
-import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.SupportAgent
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -79,6 +75,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -91,23 +88,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+import java.util.Locale
 
 private val Ink = Color(0xFF07141E)
 private val Ink2 = Color(0xFF0A1924)
@@ -120,11 +122,68 @@ private val Border = Color(0x1FFFFFFF)
 private val Green = Color(0xFF0F7A62)
 private val Vazir = FontFamily(Font(R.font.vazirmatn_variable, FontWeight.Normal))
 
+private data class GuideItem(
+    val title: String,
+    val meta: String,
+    val summary: String,
+    val steps: String
+)
+
+private val AllGuides = listOf(
+    GuideItem(
+        "محاسبه مهریه به نرخ روز ۱۴۰۵ و سقف ۱۱۰ سکه",
+        "خانواده و ارث · ۴ دقیقه",
+        "مهریه عندالمطالبه به محض عقد به مالکیت زوجه درمی‌آید. برای وصول آن می‌توان از طریق اجرای ثبت یا دادگاه خانواده اقدام کرد.",
+        "۱. مدارک عقدنامه و شناسنامه را آماده کنید.\n۲. از طریق دفترخانه ازدواج یا سامانه ثنا درخواست صدور اجرائیه ثبت کنید.\n۳. برای مازاد بر ۱۱۰ سکه، ملائت و توان مالی زوج بررسی می‌شود."
+    ),
+    GuideItem(
+        "معنی ابلاغیه ثنا و مهلت اعتراض",
+        "دادگاه و ابلاغیه · ۳ دقیقه",
+        "وقتی پیامک قضایی دریافت می‌کنید، ابتدا متن ابلاغیه را از سامانه ثنا بررسی کنید. نوع ابلاغ و تاریخ مشاهده در محاسبه مهلت اعتراض تعیین‌کننده است.",
+        "۱. نوع برگه و مرجع صادرکننده را بخوانید.\n۲. تاریخ ابلاغ و مهلت ذکرشده (معمولاً ۱۰ یا ۲۰ روز) را یادداشت کنید.\n۳. در صورت نیاز از بخش تحلیل ابلاغیه در حق‌سنج کمک بگیرید."
+    ),
+    GuideItem(
+        "شکایت از کلاهبرداری اینترنتی و فیشینگ",
+        "جرایم سایبری · ۴ دقیقه",
+        "در صورت برداشت غیرمجاز یا فیشینگ، سرعت عمل در مسدودسازی حساب و ثبت شکواییه اهمیت زیادی دارد.",
+        "۱. بلافاصله کارت بانکی را مسدود و پرینت تراکنش دریافت کنید.\n۲. اسکرین‌شات پیامک‌ها، رسیدها و شماره حساب مقصد را نگه دارید.\n۳. از طریق دفاتر خدمات الکترونیک قضایی شکواییه ثبت کنید."
+    ),
+    GuideItem(
+        "وصول چک برگشتی صیادی",
+        "چک و بدهی · ۴ دقیقه",
+        "با قانون جدید صدور چک، در صورت ثبت چک در سامانه صیاد و دریافت گواهی عدم پرداخت دارای کد رهگیری، می‌توانید مستقیماً درخواست صدور اجرائیه دهید.",
+        "۱. گواهی عدم پرداخت دارای کد رهگیری از بانک بگیرید.\n۲. از طریق دفتر خدمات قضایی درخواست صدور اجرائیه چک ثبت کنید.\n۳. پس از صدور اجرائیه، استعلام و توقیف اموال انجام می‌شود."
+    ),
+    GuideItem(
+        "آموزش نوشتن اظهارنامه رسمی",
+        "اوراق قضایی · ۳ دقیقه",
+        "اظهارنامه رسمی بهترین راه برای مطالبه رسمی حق یا اعلام آمادگی برای انجام تعهد پیش از طرح دعوا در دادگاه است.",
+        "۱. مشخصات دقیق اظهارکننده و مخاطب را وارد کنید.\n۲. موضوع و مهلت انجام تعهد را شفاف و بدون توهین بنویسید.\n۳. از بخش اوراق و اسناد حق‌سنج پیش‌نویس آماده بسازید."
+    ),
+    GuideItem(
+        "پس گرفتن پول پیش خانه",
+        "ملک و اجاره · ۴ دقیقه",
+        "طبق قانون روابط موجر و مستأجر، موجر مکلف است هم‌زمان با تخلیه و تحویل ملک، مبلغ ودیعه را به مستأجر مسترد کند.",
+        "۱. پیش از پایان قرارداد، آمادگی تخلیه را با اظهارنامه رسمی اعلام کنید.\n۲. هنگام تحویل کلید، صورت‌جلسه تحویل با امضای طرفین و شهود تنظیم کنید.\n۳. در صورت استنکاف موجر، دادخواست مطالبه ودیعه ثبت کنید."
+    )
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(7, 20, 30)
         window.navigationBarColor = android.graphics.Color.rgb(7, 20, 30)
+
+        val session = SessionManager(this)
+        val api = HsaiApiClient(
+            tokenProvider = { session.accessToken },
+            refreshTokenProvider = { session.refreshToken },
+            onTokensUpdated = { access, refresh ->
+                session.accessToken = access
+                if (!refresh.isNullOrBlank()) session.refreshToken = refresh
+            }
+        )
+
         setContent {
             val colors = darkColorScheme(
                 primary = Gold,
@@ -138,28 +197,55 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = colors) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    HaqSanjApp()
+                    HaqSanjApp(api = api, session = session)
                 }
             }
         }
     }
 }
 
-private data class ChatMessage(val fromUser: Boolean, val text: String)
-
 @Composable
-private fun HaqSanjApp() {
-    // Chat-first navigation: the first screen is the assistant, other areas live in the RTL drawer.
+private fun HaqSanjApp(api: HsaiApiClient, session: SessionManager) {
+    val context = LocalContext.current
     val stack = remember { mutableStateListOf("chat") }
     val route = stack.last()
-    val drawerState = androidx.compose.material3.rememberDrawerState(initialValue = androidx.compose.material3.DrawerValue.Closed)
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+
     var toast by remember { mutableStateOf<String?>(null) }
+    var appConfig by remember { mutableStateOf(AppConfig()) }
+    var isLoggedIn by remember { mutableStateOf(session.isLoggedIn) }
+    var userProfile by remember { mutableStateOf(session.loadProfile()) }
+
     val messages = remember { mutableStateListOf<ChatMessage>() }
+    var activeConsultationId by remember { mutableStateOf<String?>(null) }
+    var isStreaming by remember { mutableStateOf(false) }
+
+    var selectedLaw by remember { mutableStateOf<LawItem?>(null) }
+    var selectedDoc by remember { mutableStateOf<DocumentItem?>(null) }
+    var selectedGuide by remember { mutableStateOf(AllGuides.first()) }
+
+    fun notify(message: String) {
+        toast = message
+        scope.launch {
+            delay(2800)
+            if (toast == message) toast = null
+        }
+    }
+
+    fun openExternalUrl(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            notify("امکان باز کردن مرورگر وجود ندارد")
+        }
+    }
 
     fun navigate(destination: String) {
         if (destination == "newchat") {
             messages.clear()
+            activeConsultationId = null
             stack.clear()
             stack.add("chat")
             scope.launch { drawerState.close() }
@@ -168,24 +254,103 @@ private fun HaqSanjApp() {
             scope.launch { drawerState.close() }
         }
     }
+
     fun goBack() {
         if (stack.size > 1) stack.removeAt(stack.lastIndex) else {
             stack.clear()
             stack.add("chat")
         }
     }
-    fun notify(message: String) {
-        toast = message
+
+    fun sendChat(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isBlank() || isStreaming) return
+        messages.add(ChatMessage(fromUser = true, text = trimmed))
+        val assistantIndex = messages.size
+        messages.add(ChatMessage(fromUser = false, text = "", stage = "در حال اتصال به دستیار حق‌سنج..."))
+        isStreaming = true
+
         scope.launch {
-            delay(2300)
-            if (toast == message) toast = null
+            val acc = StringBuilder()
+            var currentCitations = emptyList<String>()
+            var currentStage: String? = "در حال تحلیل پرسش..."
+
+            api.streamChat(
+                message = trimmed,
+                consultationId = activeConsultationId,
+                onStage = { stage ->
+                    currentStage = stage
+                    scope.launch(Dispatchers.Main) {
+                        if (assistantIndex < messages.size) {
+                            messages[assistantIndex] = messages[assistantIndex].copy(stage = currentStage)
+                        }
+                    }
+                },
+                onDelta = { delta ->
+                    acc.append(delta)
+                    scope.launch(Dispatchers.Main) {
+                        if (assistantIndex < messages.size) {
+                            messages[assistantIndex] = messages[assistantIndex].copy(
+                                text = acc.toString(),
+                                stage = null
+                            )
+                        }
+                    }
+                },
+                onCitations = { cites ->
+                    currentCitations = cites
+                    scope.launch(Dispatchers.Main) {
+                        if (assistantIndex < messages.size) {
+                            messages[assistantIndex] = messages[assistantIndex].copy(citations = currentCitations)
+                        }
+                    }
+                },
+                onConsultationId = { cid ->
+                    activeConsultationId = cid
+                },
+                onError = { err ->
+                    scope.launch(Dispatchers.Main) {
+                        if (assistantIndex < messages.size) {
+                            val fallback = if (acc.isNotEmpty()) acc.toString() else err
+                            messages[assistantIndex] = messages[assistantIndex].copy(
+                                text = fallback,
+                                stage = null
+                            )
+                        }
+                        notify(err)
+                        isStreaming = false
+                    }
+                },
+                onDone = {
+                    scope.launch(Dispatchers.Main) {
+                        if (assistantIndex < messages.size) {
+                            val finalText = acc.toString().ifBlank { "پاسخی دریافت نشد." }
+                            messages[assistantIndex] = messages[assistantIndex].copy(
+                                text = finalText,
+                                citations = currentCitations,
+                                stage = null
+                            )
+                        }
+                        isStreaming = false
+                    }
+                }
+            )
         }
     }
-    fun send(text: String) {
-        if (text.isBlank()) return
-        messages.add(ChatMessage(true, text.trim()))
-        // Demo reply only. Production connects this action to POST /chat/stream.
-        messages.add(ChatMessage(false, "برای راهنمایی دقیق، تاریخ‌ها و جزئیات پرونده اهمیت دارد. در نسخه متصل، پاسخ مستند و مواد قانونی مرتبط از سرویس حق‌سنج نمایش داده می‌شود."))
+
+    LaunchedEffect(Unit) {
+        val cfg = api.fetchConfig()
+        if (cfg.ok && cfg.data != null) {
+            appConfig = cfg.data
+        }
+        if (session.isLoggedIn) {
+            val me = api.fetchMe()
+            if (me.ok && me.data != null) {
+                userProfile = me.data
+                session.saveProfile(me.data)
+                isLoggedIn = true
+            }
+        }
     }
 
     val authRoutes = setOf("login", "register", "forgot")
@@ -214,17 +379,21 @@ private fun HaqSanjApp() {
 
     BackHandler(enabled = stack.size > 1 && !drawerState.isOpen) { goBack() }
 
-    androidx.compose.material3.ModalNavigationDrawer(
+    ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = route !in authRoutes,
         scrimColor = Color.Black.copy(alpha = 0.52f),
         drawerContent = {
-            androidx.compose.material3.ModalDrawerSheet(
+            ModalDrawerSheet(
                 modifier = Modifier.width(308.dp),
                 drawerContainerColor = Panel,
                 drawerContentColor = Color(0xFFF8F7F4)
             ) {
-                AppDrawer(onNavigate = ::navigate)
+                AppDrawer(
+                    isLoggedIn = isLoggedIn,
+                    userName = userProfile.name,
+                    onNavigate = ::navigate
+                )
             }
         }
     ) {
@@ -238,39 +407,197 @@ private fun HaqSanjApp() {
                         title = title,
                         onBack = ::goBack,
                         onNavigate = ::navigate,
-                        onNotify = { notify("اعلانی برای نمایش ندارید") },
                         onMenu = { scope.launch { drawerState.open() } },
-                        onNewChat = { messages.clear(); if (stack.lastOrNull() != "chat") { stack.add("chat") } }
+                        onNewChat = {
+                            messages.clear()
+                            activeConsultationId = null
+                            if (stack.lastOrNull() != "chat") stack.add("chat")
+                        }
                     )
                 }
             }
         ) { padding ->
             Box(Modifier.fillMaxSize().background(Ink).padding(padding)) {
                 when (route) {
-                    "home", "chat" -> ChatScreen(messages = messages, onSend = ::send, onNavigate = ::navigate, onNotify = ::notify)
+                    "home", "chat" -> ChatScreen(
+                        messages = messages,
+                        isStreaming = isStreaming,
+                        isLoggedIn = isLoggedIn,
+                        onSend = ::sendChat,
+                        onNavigate = ::navigate,
+                        onNotify = ::notify
+                    )
                     "tools" -> ToolsScreen(::navigate)
-                    "account" -> AccountScreen(::navigate, ::notify)
-                    "conversations" -> ConversationsScreen(::navigate)
-                    "laws" -> LawSearchScreen(::navigate)
-                    "article" -> ArticleScreen(::navigate)
-                    "scanner" -> ScannerScreen(::notify)
-                    "documents" -> DocumentsScreen(::navigate)
-                    "newdoc" -> NewDocumentScreen(::notify)
-                    "docdetail" -> DocumentDetailScreen(::notify)
-                    "deadlines" -> DeadlinesScreen(::notify)
-                    "pricing" -> PricingScreen(::notify)
-                    "support" -> SupportScreen(::notify, ::navigate)
-                    "guides" -> GuidesScreen(::navigate)
-                    "guide" -> GuideDetailScreen(::navigate)
-                    "privacy" -> PrivacyScreen(::notify)
-                    "login" -> LoginScreen(::navigate, ::notify, ::goBack)
-                    "register" -> RegisterScreen(::notify, ::goBack)
-                    "forgot" -> ForgotScreen(::notify, ::goBack)
-                    else -> ChatScreen(messages = messages, onSend = ::send, onNavigate = ::navigate, onNotify = ::notify)
+                    "account" -> AccountScreen(
+                        isLoggedIn = isLoggedIn,
+                        profile = userProfile,
+                        onNavigate = ::navigate,
+                        onLogout = {
+                            scope.launch {
+                                api.logout()
+                                session.clear()
+                                isLoggedIn = false
+                                userProfile = UserProfile()
+                                notify("از حساب کاربری خارج شدید")
+                            }
+                        }
+                    )
+                    "conversations" -> ConversationsScreen(
+                        api = api,
+                        isLoggedIn = isLoggedIn,
+                        onNavigate = ::navigate,
+                        onOpenConversation = { item ->
+                            scope.launch {
+                                val res = api.fetchConsultationMessages(item.id)
+                                if (res.ok && res.data != null) {
+                                    messages.clear()
+                                    messages.addAll(res.data)
+                                    activeConsultationId = item.id
+                                    navigate("chat")
+                                } else {
+                                    notify(res.error ?: "خطا در بارگذاری گفتگو")
+                                }
+                            }
+                        }
+                    )
+                    "laws" -> LawSearchScreen(
+                        api = api,
+                        onOpenLaw = { law ->
+                            selectedLaw = law
+                            navigate("article")
+                        }
+                    )
+                    "article" -> ArticleScreen(
+                        law = selectedLaw,
+                        onAskAboutLaw = { law ->
+                            navigate("newchat")
+                            sendChat("درباره ${law.articleNumber} ${law.lawName} توضیح بده")
+                        }
+                    )
+                    "scanner" -> ScannerScreen(
+                        api = api,
+                        onNotify = ::notify
+                    )
+                    "documents" -> DocumentsScreen(
+                        api = api,
+                        isLoggedIn = isLoggedIn,
+                        onNavigate = ::navigate,
+                        onOpenDoc = { doc ->
+                            selectedDoc = doc
+                            navigate("docdetail")
+                        }
+                    )
+                    "newdoc" -> NewDocumentScreen(
+                        api = api,
+                        docTypes = appConfig.documentTypes,
+                        onNotify = ::notify,
+                        onCreated = { doc ->
+                            selectedDoc = doc
+                            navigate("docdetail")
+                        }
+                    )
+                    "docdetail" -> DocumentDetailScreen(
+                        api = api,
+                        doc = selectedDoc,
+                        onNotify = ::notify,
+                        onOpenUrl = ::openExternalUrl
+                    )
+                    "deadlines" -> DeadlinesScreen(
+                        api = api,
+                        isLoggedIn = isLoggedIn,
+                        onNavigate = ::navigate,
+                        onNotify = ::notify
+                    )
+                    "pricing" -> PricingScreen(
+                        api = api,
+                        isLoggedIn = isLoggedIn,
+                        onNavigate = ::navigate,
+                        onNotify = ::notify,
+                        onOpenUrl = ::openExternalUrl
+                    )
+                    "support" -> SupportScreen(
+                        api = api,
+                        supportPhone = appConfig.supportPhone,
+                        isLoggedIn = isLoggedIn,
+                        onNotify = ::notify,
+                        onNavigate = ::navigate,
+                        onDial = { phone ->
+                            val clean = phone.replace("۰", "0").replace("۱", "1").replace("۲", "2")
+                                .replace("۳", "3").replace("۴", "4").replace("۵", "5")
+                                .replace("۶", "6").replace("۷", "7").replace("۸", "8").replace("۹", "9")
+                                .replace("-", "")
+                            openExternalUrl("tel:$clean")
+                        }
+                    )
+                    "guides" -> GuidesScreen(
+                        onOpenGuide = { guide ->
+                            selectedGuide = guide
+                            navigate("guide")
+                        }
+                    )
+                    "guide" -> GuideDetailScreen(
+                        guide = selectedGuide,
+                        onAskAboutGuide = { guide ->
+                            navigate("newchat")
+                            sendChat("درباره «${guide.title}» راهنمایی‌ام کن")
+                        }
+                    )
+                    "privacy" -> PrivacyScreen(
+                        api = api,
+                        isLoggedIn = isLoggedIn,
+                        onNotify = ::notify,
+                        onSessionsRevoked = {
+                            session.clear()
+                            isLoggedIn = false
+                            userProfile = UserProfile()
+                        }
+                    )
+                    "login" -> LoginScreen(
+                        api = api,
+                        googleSignInEnabled = appConfig.googleSignInEnabled,
+                        googleSigninUrl = "https://hsai.ir${appConfig.googleAppSigninPath}",
+                        onNavigate = ::navigate,
+                        onNotify = ::notify,
+                        onBack = ::goBack,
+                        onOpenUrl = ::openExternalUrl,
+                        onLoginSuccess = { profile ->
+                            userProfile = profile
+                            session.saveProfile(profile)
+                            isLoggedIn = true
+                            notify("خوش آمدید، ${profile.name}")
+                            goBack()
+                        }
+                    )
+                    "register" -> RegisterScreen(
+                        api = api,
+                        onNotify = ::notify,
+                        onBack = ::goBack,
+                        onRegisterSuccess = { profile ->
+                            userProfile = profile
+                            session.saveProfile(profile)
+                            isLoggedIn = true
+                            notify("حساب کاربری با موفقیت ساخته شد")
+                            stack.clear()
+                            stack.add("chat")
+                        }
+                    )
+                    "forgot" -> ForgotScreen(
+                        onNotify = ::notify,
+                        onBack = ::goBack,
+                        onOpenUrl = ::openExternalUrl
+                    )
+                    else -> ChatScreen(
+                        messages = messages,
+                        isStreaming = isStreaming,
+                        isLoggedIn = isLoggedIn,
+                        onSend = ::sendChat,
+                        onNavigate = ::navigate,
+                        onNotify = ::notify
+                    )
                 }
                 toast?.let {
                     Surface(
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp, start = 16.dp, end = 16.dp),
                         shape = RoundedCornerShape(12.dp),
                         color = GoldLight,
                         shadowElevation = 8.dp
@@ -284,7 +611,7 @@ private fun HaqSanjApp() {
 }
 
 @Composable
-private fun AppDrawer(onNavigate: (String) -> Unit) {
+private fun AppDrawer(isLoggedIn: Boolean, userName: String, onNavigate: (String) -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 15.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -293,7 +620,7 @@ private fun AppDrawer(onNavigate: (String) -> Unit) {
             Image(painterResource(R.drawable.hsai_logo), contentDescription = "لوگوی حق‌سنج", modifier = Modifier.size(42.dp))
             Column {
                 Text("حق‌سنج", color = Color(0xFFF8F7F4), fontFamily = Vazir, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                Text("میز کار حقوقی شما", color = Muted, fontFamily = Vazir, fontSize = 9.sp)
+                Text(if (isLoggedIn) userName.ifBlank { "کاربر حق‌سنج" } else "میز کار حقوقی شما", color = Muted, fontFamily = Vazir, fontSize = 9.sp)
             }
         }
         DrawerAction(Icons.Outlined.Add, "گفتگوی جدید") { onNavigate("newchat") }
@@ -310,12 +637,12 @@ private fun AppDrawer(onNavigate: (String) -> Unit) {
         DrawerItem(Icons.Outlined.SupportAgent, "پشتیبانی و تیکت") { onNavigate("support") }
         DrawerItem(Icons.Outlined.PersonOutline, "پروفایل و تنظیمات") { onNavigate("account") }
         Spacer(Modifier.height(10.dp))
-        InfoBanner("۳ پیام رایگان ماهانه · پاسخ‌های مستند به قانون")
+        InfoBanner("متصل به API رسمی hsai.ir · پاسخ‌های مستند به قانون")
     }
 }
 
 @Composable
-private fun DrawerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun DrawerAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         shape = RoundedCornerShape(15.dp),
@@ -331,7 +658,7 @@ private fun DrawerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 }
 
 @Composable
-private fun DrawerItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun DrawerItem(icon: ImageVector, label: String, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         shape = RoundedCornerShape(13.dp),
@@ -351,7 +678,6 @@ private fun HsaTopBar(
     title: String,
     onBack: () -> Unit,
     onNavigate: (String) -> Unit,
-    onNotify: () -> Unit,
     onMenu: () -> Unit,
     onNewChat: () -> Unit
 ) {
@@ -421,7 +747,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 }
 
 @Composable
-private fun EyebrowBadge(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+private fun EyebrowBadge(text: String, icon: ImageVector? = null) {
     Surface(shape = CircleShape, color = Color(0x1ACE9F58), border = BorderStroke(1.dp, Color(0x33CE9F58))) {
         Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             if (icon != null) Icon(icon, contentDescription = null, tint = GoldLight, modifier = Modifier.size(13.dp))
@@ -431,14 +757,15 @@ private fun EyebrowBadge(text: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun GoldButton(text: String, modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+private fun GoldButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.heightIn(min = 44.dp),
         shape = RoundedCornerShape(13.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp, pressedElevation = 2.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 9.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
     ) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(if (icon != null) 7.dp else 0.dp))
@@ -455,15 +782,7 @@ private fun SectionTitle(title: String, action: String? = null, onAction: (() ->
 }
 
 @Composable
-private fun MetricCard(value: String, label: String, modifier: Modifier = Modifier) {
-    GlassCard(modifier = modifier) {
-        Text(value, color = GoldLight, fontFamily = Vazir, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Text(label, color = Muted, fontFamily = Vazir, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun ActionTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ActionTile(icon: ImageVector, title: String, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.clickable { onClick() },
         shape = RoundedCornerShape(17.dp),
@@ -482,54 +801,7 @@ private fun ActionTile(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
 }
 
 @Composable
-private fun HomeScreen(onNavigate: (String) -> Unit) {
-    ScreenColumn {
-        Surface(
-            shape = RoundedCornerShape(23.dp),
-            color = Panel2,
-            border = BorderStroke(1.dp, Color(0x3DCE9F58)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EyebrowBadge("دستیار حقوقی هوشمند ایران")
-                Text("اول حقت را بسنج،\nبعد قدم بردار.", color = Color(0xFFF8F7F4), fontFamily = Vazir, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp, lineHeight = 34.sp)
-                Text("مسئله‌تان را ساده بنویسید یا عکس ابلاغیه را بفرستید؛ پاسخ مستند و گام بعدی را بگیرید.", color = Muted, fontFamily = Vazir, fontSize = 11.sp, lineHeight = 19.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GoldButton("شروع مشاوره", icon = Icons.Outlined.ChatBubbleOutline, onClick = { onNavigate("chat") })
-                    OutlinedButton(onClick = { onNavigate("scanner") }, shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Border)) {
-                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = GoldLight, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("تحلیل ابلاغیه", fontFamily = Vazir, fontSize = 10.sp, color = Color(0xFFF8F7F4))
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetricCard("۳ پیام", "رایگان ماهانه", Modifier.weight(1f))
-            MetricCard("۲۸٬۰۰۰+", "ماده و رأی", Modifier.weight(1f))
-            MetricCard("۷ روز", "ضمانت بازگشت", Modifier.weight(1f))
-        }
-        SectionTitle("چه کمکی از دستم برمی‌آید؟", "همه ابزارها") { onNavigate("tools") }
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            ActionTile(Icons.Outlined.ChatBubbleOutline, "پرسش حقوقی", "پاسخ مستند به قانون", { onNavigate("chat") }, Modifier.weight(1f))
-            ActionTile(Icons.Outlined.CameraAlt, "تحلیل ابلاغیه", "عکس برگه و مهلت‌ها", { onNavigate("scanner") }, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            ActionTile(Icons.Outlined.Description, "تنظیم برگه", "دادخواست، لایحه و قرارداد", { onNavigate("documents") }, Modifier.weight(1f))
-            ActionTile(Icons.Outlined.MenuBook, "جست‌وجوی قانون", "متن رسمی و توضیح ساده", { onNavigate("laws") }, Modifier.weight(1f))
-        }
-        SectionTitle("پرونده‌های اخیر", "مشاهده همه") { onNavigate("conversations") }
-        GlassCard {
-            AppListRow(Icons.Outlined.ChatBubbleOutline, "استرداد ودیعه خانه", "آخرین فعالیت · امروز، ۱۰:۲۴", "فعال") { onNavigate("chat") }
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.Description, "اعتراض به جریمه رانندگی", "۲ پیام · دیروز", null) { onNavigate("chat") }
-        }
-        InfoBanner("پاسخ‌های هوشمند همراه با استناد ارائه می‌شوند؛ در پرونده‌های حساس، متن نهایی را با وکیل بررسی کنید.", Icons.Outlined.Security)
-    }
-}
-
-@Composable
-private fun AppListRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, badge: String? = null, onClick: () -> Unit) {
+private fun AppListRow(icon: ImageVector, title: String, subtitle: String, badge: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(shape = RoundedCornerShape(12.dp), color = Color(0x1ACE9F58), modifier = Modifier.size(38.dp)) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = GoldLight, modifier = Modifier.size(18.dp)) }
@@ -538,20 +810,21 @@ private fun AppListRow(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
             Text(title, color = Color(0xFFF8F7F4), fontFamily = Vazir, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = Muted, fontFamily = Vazir, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (badge != null) SmallBadge(badge)
+        if (!badge.isNullOrBlank()) SmallBadge(badge)
         Icon(Icons.Outlined.ChevronLeft, contentDescription = null, tint = Muted, modifier = Modifier.size(17.dp))
     }
 }
 
 @Composable
-private fun SmallBadge(text: String, gold: Boolean = false) {
-    Surface(shape = CircleShape, color = if (gold) Color(0x22CE9F58) else Color(0x2210A07C), border = BorderStroke(1.dp, if (gold) Color(0x44CE9F58) else Color(0x4410A07C))) {
+private fun SmallBadge(text: String, gold: Boolean = false, onClick: (() -> Unit)? = null) {
+    val mod = if (onClick != null) Modifier.clickable { onClick() } else Modifier
+    Surface(modifier = mod, shape = CircleShape, color = if (gold) Color(0x22CE9F58) else Color(0x2210A07C), border = BorderStroke(1.dp, if (gold) Color(0x44CE9F58) else Color(0x4410A07C))) {
         Text(text, color = if (gold) GoldLight else Color(0xFF90D6C3), fontFamily = Vazir, fontSize = 8.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
     }
 }
 
 @Composable
-private fun InfoBanner(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.HelpOutline, green: Boolean = false) {
+private fun InfoBanner(text: String, icon: ImageVector = Icons.Outlined.HelpOutline, green: Boolean = false) {
     Surface(shape = RoundedCornerShape(14.dp), color = if (green) Color(0x2210A07C) else Color(0x1ACE9F58), border = BorderStroke(1.dp, if (green) Color(0x4410A07C) else Color(0x33CE9F58))) {
         Row(Modifier.padding(11.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Icon(icon, contentDescription = null, tint = if (green) Color(0xFF90D6C3) else GoldLight, modifier = Modifier.size(16.dp))
@@ -561,14 +834,21 @@ private fun InfoBanner(text: String, icon: androidx.compose.ui.graphics.vector.I
 }
 
 @Composable
-private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, onNavigate: (String) -> Unit, onNotify: (String) -> Unit) {
+private fun ChatScreen(
+    messages: List<ChatMessage>,
+    isStreaming: Boolean,
+    isLoggedIn: Boolean,
+    onSend: (String) -> Unit,
+    onNavigate: (String) -> Unit,
+    onNotify: (String) -> Unit
+) {
     var input by rememberSaveable { mutableStateOf("") }
     val state = rememberLazyListState()
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
         if (messages.isNotEmpty()) state.animateScrollToItem(messages.size + 2)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 13.dp)) {
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), state = state, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 8.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), state = state, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 8.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Image(painterResource(R.drawable.hsai_logo), contentDescription = "لوگوی حق‌سنج", modifier = Modifier.size(58.dp))
@@ -576,12 +856,27 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
                     Text("موضوع را به زبان خودتان بگویید؛ پاسخ همراه با مواد قانونی و قدم بعدی خواهد بود.", color = Muted, fontFamily = Vazir, textAlign = TextAlign.Center, fontSize = 10.sp, lineHeight = 17.sp)
                 }
             }
-            item { InfoBanner("۳ پیام رایگان این ماه در دسترس شماست. می‌توانید تصویر ابلاغیه یا قرارداد را پیوست کنید.", Icons.Outlined.Security) }
+            if (!isLoggedIn) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0x1ACE9F58),
+                        border = BorderStroke(1.dp, Color(0x44CE9F58)),
+                        modifier = Modifier.fillMaxWidth().clickable { onNavigate("login") }
+                    ) {
+                        Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Outlined.Lock, null, tint = GoldLight, modifier = Modifier.size(16.dp))
+                            Text("برای ذخیره گفتگوها و استفاده کامل از دستیار، وارد حساب کاربری شوید.", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                            Text("ورود", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                        }
+                    }
+                }
+            }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("پس گرفتن پول پیش", "معنی ابلاغیه ثنا", "تنظیم اظهارنامه").forEach { prompt ->
-                        Surface(shape = CircleShape, color = Panel, border = BorderStroke(1.dp, Border), modifier = Modifier.clickable { input = prompt }) {
-                            Text(prompt, color = Color(0xFFD8E0E2), fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
+                        Surface(shape = CircleShape, color = Panel, border = BorderStroke(1.dp, Border), modifier = Modifier.clickable { onSend(prompt) }) {
+                            Text(prompt, color = Color(0xFFD8E0E2), fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
                         }
                     }
                 }
@@ -590,7 +885,7 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
         }
         Surface(shape = RoundedCornerShape(18.dp), color = Panel2.copy(alpha = 0.86f), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f)), shadowElevation = 10.dp, modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp)) {
             Row(Modifier.padding(6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                IconButton(onClick = { onNotify("انتخاب تصویر در نسخه متصل به اسکنر وصل می‌شود") }) { Icon(Icons.Outlined.AttachFile, contentDescription = "پیوست", tint = Muted, modifier = Modifier.size(18.dp)) }
+                IconButton(onClick = { onNavigate("scanner") }) { Icon(Icons.Outlined.AttachFile, contentDescription = "تحلیل تصویر", tint = Muted, modifier = Modifier.size(18.dp)) }
                 IconButton(onClick = { onNotify("برای تایپ صوتی از میکروفون صفحه‌کلید استفاده کنید") }) { Icon(Icons.Outlined.MicNone, contentDescription = "ورودی صوتی", tint = Muted, modifier = Modifier.size(18.dp)) }
                 OutlinedTextField(
                     value = input,
@@ -598,13 +893,16 @@ private fun ChatScreen(messages: List<ChatMessage>, onSend: (String) -> Unit, on
                     placeholder = { Text("سؤال حقوقی‌تان را بنویسید…", fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 110.dp),
                     shape = RoundedCornerShape(13.dp),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Vazir, fontSize = 11.sp, color = Color.White),
+                    textStyle = TextStyle(fontFamily = Vazir, fontSize = 11.sp, color = Color.White),
                     colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Gold),
                     maxLines = 4
                 )
-                IconButton(onClick = { if (input.isNotBlank()) { onSend(input); input = "" } }) {
-                    Surface(shape = RoundedCornerShape(11.dp), color = Gold, modifier = Modifier.size(35.dp)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Send, contentDescription = "ارسال", tint = Ink, modifier = Modifier.size(17.dp)) }
+                IconButton(enabled = !isStreaming, onClick = { if (input.isNotBlank()) { onSend(input); input = "" } }) {
+                    Surface(shape = RoundedCornerShape(11.dp), color = if (isStreaming) Muted else Gold, modifier = Modifier.size(35.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isStreaming) CircularProgressIndicator(color = Ink, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            else Icon(Icons.Outlined.Send, contentDescription = "ارسال", tint = Ink, modifier = Modifier.size(17.dp))
+                        }
                     }
                 }
             }
@@ -624,46 +922,95 @@ private fun ChatBubble(message: ChatMessage) {
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(if (message.fromUser) "شما" else "دستیار حق‌سنج", color = if (message.fromUser) GoldLight else Color(0xFFB9D6CE), fontFamily = Vazir, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(message.text, color = Color(0xFFE8ECEE), fontFamily = Vazir, fontSize = 10.sp, lineHeight = 18.sp)
-                if (!message.fromUser) Text("استنادهای قانونی پس از اتصال API نمایش داده می‌شوند.", color = Color(0xFFA8D8C9), fontFamily = Vazir, fontSize = 8.sp)
+                if (!message.stage.isNullOrBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CircularProgressIndicator(color = GoldLight, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                        Text(message.stage, color = GoldLight, fontFamily = Vazir, fontSize = 9.sp)
+                    }
+                }
+                if (message.text.isNotBlank()) {
+                    Text(message.text, color = Color(0xFFE8ECEE), fontFamily = Vazir, fontSize = 10.sp, lineHeight = 18.sp)
+                }
+                if (message.citations.isNotEmpty()) {
+                    Divider(color = Border)
+                    Text("استنادهای قانونی:", color = Color(0xFFA8D8C9), fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 8.sp)
+                    message.citations.forEach { cite ->
+                        Text("• $cite", color = Color(0xFFA8D8C9), fontFamily = Vazir, fontSize = 8.sp)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ConversationsScreen(onNavigate: (String) -> Unit) {
-    ScreenColumn {
-        ScreenHeading("میز کار شما", "گفتگوها و پرونده‌ها", "سابقه پرسش‌ها و پاسخ‌های ذخیره‌شده.")
-        SearchField("جست‌وجو در گفتگوها…")
-        GlassCard {
-            AppListRow(Icons.Outlined.ChatBubbleOutline, "استرداد ودیعه خانه", "امروز · ۴ پیام · ماده ۴ قانون موجر و مستأجر", "فعال") { onNavigate("chat") }
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.Description, "اعتراض به جریمه رانندگی", "دیروز · ۶ پیام · پیش‌نویس آماده", null) { onNavigate("chat") }
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.MenuBook, "چک برگشتی صیادی", "۲ روز پیش · ۳ پیام", null) { onNavigate("chat") }
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.Security, "بررسی قرارداد اجاره", "۱۲ آبان · ۸ پیام", null) { onNavigate("chat") }
-        }
-        GoldButton("گفتگوی تازه", icon = Icons.Outlined.Add, modifier = Modifier.fillMaxWidth()) { onNavigate("chat") }
-        Text("گفتگوها به حساب کاربری شما متصل می‌شوند.", color = Muted, fontFamily = Vazir, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun SearchField(placeholder: String) {
+private fun ConversationsScreen(
+    api: HsaiApiClient,
+    isLoggedIn: Boolean,
+    onNavigate: (String) -> Unit,
+    onOpenConversation: (ConsultationItem) -> Unit
+) {
     var query by rememberSaveable { mutableStateOf("") }
-    OutlinedTextField(
-        value = query,
-        onValueChange = { query = it },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        placeholder = { Text(placeholder, fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(17.dp)) },
-        shape = RoundedCornerShape(13.dp),
-        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Vazir, fontSize = 11.sp, color = Color.White),
-        colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)
-    )
+    var items by remember { mutableStateOf<List<ConsultationItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        val res = api.fetchConsultations()
+        if (res.ok && res.data != null) {
+            items = res.data
+            error = null
+        } else {
+            error = res.error
+        }
+        loading = false
+    }
+
+    ScreenColumn {
+        ScreenHeading("میز کار شما", "گفتگوها و پرونده‌ها", "سابقه پرسش‌ها و پاسخ‌های ذخیره‌شده در حساب شما.")
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("جست‌وجو در گفتگوها…", fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+            shape = RoundedCornerShape(13.dp),
+            textStyle = TextStyle(fontFamily = Vazir, fontSize = 11.sp, color = Color.White),
+            colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)
+        )
+        if (!isLoggedIn) {
+            InfoBanner("برای مشاهده سابقه گفتگوهای خود ابتدا وارد حساب کاربری شوید.")
+            GoldButton("ورود به حساب", modifier = Modifier.fillMaxWidth()) { onNavigate("login") }
+        } else if (loading) {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        } else if (error != null) {
+            InfoBanner(error!!)
+        } else {
+            val filtered = items.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+            if (filtered.isEmpty()) {
+                InfoBanner("هنوز گفتگویی ثبت نشده است. اولین پرسش حقوقی خود را شروع کنید.")
+            } else {
+                GlassCard {
+                    filtered.forEachIndexed { index, item ->
+                        AppListRow(
+                            Icons.Outlined.ChatBubbleOutline,
+                            item.title,
+                            "${item.updatedAt} · ${item.messageCount} پیام",
+                            item.category.ifBlank { null }
+                        ) { onOpenConversation(item) }
+                        if (index < filtered.lastIndex) Divider(color = Border)
+                    }
+                }
+            }
+        }
+        GoldButton("گفتگوی تازه", icon = Icons.Outlined.Add, modifier = Modifier.fillMaxWidth()) { onNavigate("newchat") }
+    }
 }
 
 @Composable
@@ -682,87 +1029,211 @@ private fun ToolsScreen(onNavigate: (String) -> Unit) {
             ActionTile(Icons.Outlined.HelpOutline, "راهنمای شهروندی", "گام‌به‌گام و قابل فهم", { onNavigate("guides") }, Modifier.weight(1f))
             ActionTile(Icons.Outlined.CreditCard, "اشتراک و تعرفه", "پلن و صورت‌حساب", { onNavigate("pricing") }, Modifier.weight(1f))
         }
-        InfoBanner("در چت می‌توانید سؤال بپرسید، تصویر ابلاغیه یا قرارداد بفرستید و پیش‌نویس سند دریافت کنید.")
+        InfoBanner("تمام ابزارها به API رسمی حق‌سنج متصل هستند.")
     }
 }
 
 @Composable
-private fun LawSearchScreen(onNavigate: (String) -> Unit) {
+private fun LawSearchScreen(api: HsaiApiClient, onOpenLaw: (LawItem) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    val entries = listOf(
-        Triple("ماده ۴ · قانون روابط موجر و مستأجر ۱۳۷۶", "استرداد ودیعه و تخلیه ملک", "قانون"),
-        Triple("ماده ۱۰۸۲ · قانون مدنی", "مالکیت زوجه بر مهریه به محض عقد", "قانون"),
-        Triple("ماده ۲۳ · قانون صدور چک", "صدور اجرائیه برای چک برگشتی", "قانون"),
-        Triple("رأی وحدت رویه · صلاحیت دادگاه صلح", "تعیین مرجع صالح در دعاوی مالی", "رأی وحدت رویه")
-    )
+    var selectedFilter by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<LawItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(query, selectedFilter) {
+        delay(350)
+        loading = true
+        val q = query.ifBlank { "اجاره" }
+        val res = api.searchLaws(q, selectedFilter.ifBlank { null })
+        if (res.ok && res.data != null) {
+            results = res.data
+            error = null
+        } else {
+            error = res.error
+        }
+        loading = false
+    }
+
     ScreenColumn {
-        ScreenHeading("بانک قوانین و آرای قضایی", "جست‌وجوی قانون", "متن رسمی ماده را بخوانید و توضیح ساده آن را ببینید.")
-        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("مثلاً ماده ۴ قانون موجر و مستأجر", fontFamily = Vazir, fontSize = 10.sp, color = Muted) }, leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Muted) }, shape = RoundedCornerShape(13.dp), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Vazir, fontSize = 11.sp, color = Color.White), colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { listOf("همه منابع", "قوانین", "آرا").forEach { SmallBadge(it, gold = it == "همه منابع") } }
-        SectionTitle("نتایج پیشنهادی", "۲۸٬۰۰۰+ منبع") { }
-        GlassCard {
-            entries.filter { query.isBlank() || (it.first + it.second).contains(query, ignoreCase = true) }.forEachIndexed { index, item ->
-                AppListRow(if (index == 3) Icons.Outlined.Security else Icons.Outlined.MenuBook, item.first, item.second, item.third) { onNavigate("article") }
-                if (index < entries.lastIndex) Divider(color = Border)
+        ScreenHeading("بانک قوانین و آرای قضایی", "جست‌وجوی قانون", "جست‌وجوی زنده در بانک قوانین رسمی حق‌سنج.")
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("مثلاً اجاره، چک، مهریه یا ماده ۴", fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Muted) },
+            shape = RoundedCornerShape(13.dp),
+            textStyle = TextStyle(fontFamily = Vazir, fontSize = 11.sp, color = Color.White),
+            colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            SmallBadge("همه منابع", gold = selectedFilter == "") { selectedFilter = "" }
+            SmallBadge("قوانین", gold = selectedFilter == "statute") { selectedFilter = "statute" }
+            SmallBadge("آرای قضایی", gold = selectedFilter == "ruling") { selectedFilter = "ruling" }
+        }
+        SectionTitle("نتایج جست‌وجو", "${results.size} مورد") { }
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        } else if (error != null) {
+            InfoBanner(error!!)
+        } else if (results.isEmpty()) {
+            InfoBanner("نتیجه‌ای یافت نشد؛ عبارت دیگری را امتحان کنید.")
+        } else {
+            GlassCard {
+                results.forEachIndexed { index, item ->
+                    AppListRow(
+                        if (item.sourceType == "ruling") Icons.Outlined.Security else Icons.Outlined.MenuBook,
+                        "${item.articleNumber} · ${item.lawName}".trim(' ', '·'),
+                        item.chapter.ifBlank { item.category },
+                        if (item.sourceType == "ruling") "رأی" else "قانون"
+                    ) { onOpenLaw(item) }
+                    if (index < results.lastIndex) Divider(color = Border)
+                }
             }
         }
-        Text("در نسخه متصل، نتایج از جست‌وجوی زنده بانک قوانین دریافت می‌شوند.", color = Muted, fontFamily = Vazir, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun ArticleScreen(onNavigate: (String) -> Unit) {
+private fun ArticleScreen(law: LawItem?, onAskAboutLaw: (LawItem) -> Unit) {
+    if (law == null) {
+        ScreenColumn { InfoBanner("ماده‌ای انتخاب نشده است.") }
+        return
+    }
     ScreenColumn {
-        ScreenHeading("قانون روابط موجر و مستأجر · ۱۳۷۶", "ماده ۴")
+        ScreenHeading(law.lawName, law.articleNumber.ifBlank { law.title }, law.chapter.ifBlank { null })
         GlassCard {
             EyebrowBadge("متن رسمی")
-            Text("موجر مکلف است هنگام تخلیه عین مستأجره، مبلغ ودیعه یا تضمین را به مستأجر مسترد کند؛ تخلیه و تحویل مورد اجاره با رعایت شرایط قانونی انجام می‌شود.", color = Color(0xFFE4E9EB), fontFamily = Vazir, fontSize = 11.sp, lineHeight = 23.sp)
-            Divider(color = Border)
-            Text("توضیح ساده", color = GoldLight, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            Text("در زمان پایان قرارداد، بازپرداخت ودیعه و تحویل ملک باید با توجه به شرایط پرونده و متن قرارداد بررسی شود.", color = Muted, fontFamily = Vazir, fontSize = 10.sp, lineHeight = 18.sp)
+            Text(law.officialText.ifBlank { law.title }, color = Color(0xFFE4E9EB), fontFamily = Vazir, fontSize = 11.sp, lineHeight = 23.sp)
+            if (law.summary.isNotBlank()) {
+                Divider(color = Border)
+                Text("توضیح ساده", color = GoldLight, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text(law.summary, color = Muted, fontFamily = Vazir, fontSize = 10.sp, lineHeight = 18.sp)
+            }
         }
-        InfoBanner("متن و شرح نهایی در نسخه متصل از بانک قوانین حق‌سنج خوانده می‌شود.", Icons.Outlined.Security, green = true)
-        GoldButton("پرسش درباره این ماده", icon = Icons.Outlined.ChatBubbleOutline, modifier = Modifier.fillMaxWidth()) { onNavigate("chat") }
+        GoldButton("پرسش درباره این ماده", icon = Icons.Outlined.ChatBubbleOutline, modifier = Modifier.fillMaxWidth()) { onAskAboutLaw(law) }
     }
 }
 
 @Composable
-private fun ScannerScreen(onNotify: (String) -> Unit) {
-    var selectedFile by rememberSaveable { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> selectedFile = uri?.lastPathSegment ?: if (uri != null) "تصویر انتخاب شد" else null }
+private fun ScannerScreen(api: HsaiApiClient, onNotify: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var docType by rememberSaveable { mutableStateOf("ابلاغیه") }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedFileName by rememberSaveable { mutableStateOf<String?>(null) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var analyzing by remember { mutableStateOf(false) }
+    var analysisResult by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        selectedUri = uri
+        selectedFileName = uri?.lastPathSegment ?: if (uri != null) "تصویر انتخاب شد" else null
+    }
+
     ScreenColumn {
-        ScreenHeading("تحلیل درجا و خصوصی", "برگه را بررسی کنیم", "عکس ابلاغیه ثنا، قرارداد یا برگه قضایی را انتخاب کنید تا نکته‌ها و مهلت‌ها استخراج شود.")
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { listOf("ابلاغیه", "قرارداد", "سایر برگه‌ها").forEach { SmallBadge(it, gold = it == "ابلاغیه") } }
+        ScreenHeading("تحلیل درجا و خصوصی", "برگه را بررسی کنیم", "عکس ابلاغیه ثنا، قرارداد یا متن برگه قضایی را ارسال کنید.")
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("ابلاغیه", "قرارداد", "سایر برگه‌ها").forEach { label ->
+                SmallBadge(label, gold = docType == label) { docType = label }
+            }
+        }
         Surface(shape = RoundedCornerShape(18.dp), color = Color(0x0DCE9F58), border = BorderStroke(1.dp, Color(0x66CE9F58)), modifier = Modifier.fillMaxWidth().clickable { picker.launch("image/*") }) {
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(shape = RoundedCornerShape(15.dp), color = Color(0x1ACE9F58), modifier = Modifier.size(48.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CameraAlt, null, tint = GoldLight) } }
-                Text(if (selectedFile == null) "عکس را انتخاب یا دوربین را باز کنید" else "انتخاب شد: $selectedFile", color = Color(0xFFF8F7F4), fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center)
+                Text(if (selectedFileName == null) "عکس را انتخاب کنید" else "انتخاب شد: $selectedFileName", color = Color(0xFFF8F7F4), fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center)
                 Text("فرمت JPG یا PNG · تصویر خوانا و کامل باشد", color = Muted, fontFamily = Vazir, fontSize = 9.sp)
                 OutlinedButton(onClick = { picker.launch("image/*") }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Border)) { Text("انتخاب تصویر", fontFamily = Vazir, fontSize = 10.sp, color = GoldLight) }
             }
         }
         InfoBanner("تصویر فقط برای همان تحلیل پردازش می‌شود و طبق سیاست سرویس ذخیره نمی‌شود.", Icons.Outlined.Security, green = true)
         Text("یا متن برگه را وارد کنید", color = Color(0xFFD8E0E2), fontFamily = Vazir, fontSize = 10.sp)
-        var text by rememberSaveable { mutableStateOf("") }
-        OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp), placeholder = { Text("متن ابلاغیه یا بند قرارداد…", fontFamily = Vazir, fontSize = 10.sp, color = Muted) }, shape = RoundedCornerShape(13.dp), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Vazir, fontSize = 10.sp, color = Color.White), colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold))
-        GoldButton("تحلیل برگه", icon = Icons.Outlined.Search, modifier = Modifier.fillMaxWidth()) { onNotify("تحلیل تصویر در نسخه متصل به POST /scanner/analyze وصل می‌شود") }
-        Text("برای حفظ حریم خصوصی، اطلاعات هویتی غیرضروری را پیش از ارسال بپوشانید.", color = Muted, fontFamily = Vazir, fontSize = 8.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        SimpleField(text, { text = it }, "متن ابلاغیه یا بند قرارداد…", multiLine = true)
+        GoldButton(if (analyzing) "در حال تحلیل..." else "تحلیل برگه", icon = Icons.Outlined.Search, enabled = !analyzing, modifier = Modifier.fillMaxWidth()) {
+            if (selectedUri == null && text.isBlank()) {
+                onNotify("لطفاً تصویر یا متن برگه را وارد کنید")
+                return@GoldButton
+            }
+            analyzing = true
+            analysisResult = null
+            scope.launch {
+                val (b64, mime) = withContext(Dispatchers.IO) {
+                    val uri = selectedUri
+                    if (uri != null) {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        val encoded = if (bytes != null) Base64.encodeToString(bytes, Base64.NO_WRAP) else null
+                        val type = context.contentResolver.getType(uri) ?: "image/jpeg"
+                        encoded to type
+                    } else null to null
+                }
+                val res = api.analyzeScanner(text = text, documentType = docType, imageBase64 = b64, mimeType = mime)
+                analyzing = false
+                if (res.ok && res.data != null) {
+                    analysisResult = res.data
+                } else {
+                    onNotify(res.error ?: "خطا در تحلیل برگه")
+                }
+            }
+        }
+        if (!analysisResult.isNullOrBlank()) {
+            GlassCard {
+                EyebrowBadge("نتیجه تحلیل")
+                Text(analysisResult!!, color = Color(0xFFE8ECEE), fontFamily = Vazir, fontSize = 10.sp, lineHeight = 20.sp)
+            }
+        }
     }
 }
 
 @Composable
-private fun DocumentsScreen(onNavigate: (String) -> Unit) {
+private fun DocumentsScreen(
+    api: HsaiApiClient,
+    isLoggedIn: Boolean,
+    onNavigate: (String) -> Unit,
+    onOpenDoc: (DocumentItem) -> Unit
+) {
+    var docs by remember { mutableStateOf<List<DocumentItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        val res = api.fetchDocuments()
+        if (res.ok && res.data != null) {
+            docs = res.data
+            error = null
+        } else {
+            error = res.error
+        }
+        loading = false
+    }
+
     ScreenColumn {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { ScreenHeading("پیش‌نویس‌های شما", "اوراق و اسناد", "متن‌ها را ویرایش کنید و نسخه Word یا A4 بگیرید.") }
             IconButton(onClick = { onNavigate("newdoc") }) { Icon(Icons.Outlined.Add, contentDescription = "سند جدید", tint = GoldLight) }
         }
-        GlassCard {
-            AppListRow(Icons.Outlined.Description, "اظهارنامه مطالبه ودیعه", "ویرایش‌شده امروز · آماده تکمیل", "پیش‌نویس", onClick = { onNavigate("docdetail") })
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.Description, "لایحه دفاعیه", "۱۲ آبان · ۲ صفحه", "Word", onClick = { onNavigate("docdetail") })
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.Description, "قرارداد خصوصی", "۱۰ آبان · ۱ سند", null, onClick = { onNavigate("docdetail") })
+        if (!isLoggedIn) {
+            InfoBanner("برای مشاهده و ذخیره اسناد خود وارد حساب کاربری شوید.")
+            GoldButton("ورود به حساب", modifier = Modifier.fillMaxWidth()) { onNavigate("login") }
+        } else if (loading) {
+            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        } else if (error != null) {
+            InfoBanner(error!!)
+        } else if (docs.isEmpty()) {
+            InfoBanner("هنوز سندی نساخته‌اید. از گزینه‌های زیر سند تازه بسازید.")
+        } else {
+            GlassCard {
+                docs.forEachIndexed { index, doc ->
+                    AppListRow(Icons.Outlined.Description, doc.title, doc.updatedAt, doc.docType) { onOpenDoc(doc) }
+                    if (index < docs.lastIndex) Divider(color = Border)
+                }
+            }
         }
         SectionTitle("ساخت سند تازه")
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -777,112 +1248,311 @@ private fun DocumentsScreen(onNavigate: (String) -> Unit) {
 }
 
 @Composable
-private fun NewDocumentScreen(onNotify: (String) -> Unit) {
-    var type by rememberSaveable { mutableStateOf("دادخواست") }
+private fun NewDocumentScreen(
+    api: HsaiApiClient,
+    docTypes: List<String>,
+    onNotify: (String) -> Unit,
+    onCreated: (DocumentItem) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var type by rememberSaveable { mutableStateOf(docTypes.firstOrNull() ?: "دادخواست") }
     var subject by rememberSaveable { mutableStateOf("") }
     var detail by rememberSaveable { mutableStateOf("") }
+    var counterparty by rememberSaveable { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+
     ScreenColumn {
-        ScreenHeading("تنظیم سند قضایی", "چه برگه‌ای لازم دارید؟", "اطلاعات را وارد کنید؛ متن پیش‌نویس را پیش از استفاده بازبینی کنید.")
+        ScreenHeading("تنظیم سند قضایی", "چه برگه‌ای لازم دارید؟", "اطلاعات را وارد کنید؛ متن پیش‌نویس توسط هوش مصنوعی تولید می‌شود.")
         Text("نوع برگه", color = GoldLight, fontFamily = Vazir, fontSize = 10.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("دادخواست", "اظهارنامه", "شکواییه", "لایحه", "قرارداد").forEach { label -> Surface(shape = CircleShape, color = if (type == label) Color(0x22CE9F58) else Panel, border = BorderStroke(1.dp, if (type == label) Color(0x66CE9F58) else Border), modifier = Modifier.clickable { type = label }) { Text(label, color = if (type == label) GoldLight else Muted, fontFamily = Vazir, fontSize = 8.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) } } }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            docTypes.take(5).forEach { label ->
+                Surface(shape = CircleShape, color = if (type == label) Color(0x22CE9F58) else Panel, border = BorderStroke(1.dp, if (type == label) Color(0x66CE9F58) else Border), modifier = Modifier.clickable { type = label }) {
+                    Text(label, color = if (type == label) GoldLight else Muted, fontFamily = Vazir, fontSize = 8.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp))
+                }
+            }
+        }
         Text("موضوع یا خواسته", color = GoldLight, fontFamily = Vazir, fontSize = 10.sp)
         SimpleField(subject, { subject = it }, "مثلاً مطالبه وجه / استرداد ودیعه")
         Text("شرح کوتاه اتفاق", color = GoldLight, fontFamily = Vazir, fontSize = 10.sp)
         SimpleField(detail, { detail = it }, "موضوع را با زبان خودتان توضیح دهید…", multiLine = true)
         Text("نام طرف مقابل", color = GoldLight, fontFamily = Vazir, fontSize = 10.sp)
-        SimpleField("", {}, "نام و نام خانوادگی خوانده / طرف قرارداد")
-        InfoBanner("اطلاعات پروفایل در نسخه متصل به‌صورت اختیاری برای تکمیل مشخصات استفاده می‌شود.")
-        GoldButton("ساخت پیش‌نویس", icon = Icons.Outlined.Description, modifier = Modifier.fillMaxWidth()) { onNotify("ساخت سند در نسخه متصل به POST /documents وصل می‌شود") }
+        SimpleField(counterparty, { counterparty = it }, "نام و نام خانوادگی خوانده / طرف قرارداد")
+        GoldButton(if (submitting) "در حال ساخت..." else "ساخت پیش‌نویس", icon = Icons.Outlined.Description, enabled = !submitting, modifier = Modifier.fillMaxWidth()) {
+            if (subject.isBlank() || detail.isBlank()) {
+                onNotify("لطفاً موضوع و شرح اتفاق را وارد کنید")
+                return@GoldButton
+            }
+            submitting = true
+            scope.launch {
+                val res = api.createDocument(type, subject, detail, counterparty)
+                submitting = false
+                if (res.ok && res.data != null) {
+                    onNotify("پیش‌نویس سند ساخته شد")
+                    onCreated(res.data)
+                } else {
+                    onNotify(res.error ?: "خطا در ساخت سند")
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun SimpleField(value: String, onValueChange: (String) -> Unit, placeholder: String, multiLine: Boolean = false) {
-    OutlinedTextField(value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth().then(if (multiLine) Modifier.heightIn(min = 105.dp) else Modifier), singleLine = !multiLine, placeholder = { Text(placeholder, fontFamily = Vazir, fontSize = 10.sp, color = Muted) }, shape = RoundedCornerShape(13.dp), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Vazir, fontSize = 10.sp, color = Color.White), colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold))
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth().then(if (multiLine) Modifier.heightIn(min = 105.dp) else Modifier),
+        singleLine = !multiLine,
+        placeholder = { Text(placeholder, fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
+        shape = RoundedCornerShape(13.dp),
+        textStyle = TextStyle(fontFamily = Vazir, fontSize = 10.sp, color = Color.White),
+        colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)
+    )
 }
 
 @Composable
-private fun DocumentDetailScreen(onNotify: (String) -> Unit) {
-    var content by rememberSaveable { mutableStateOf("مخاطب محترم،\n\nبا سلام؛ به موجب قرارداد اجاره مورخ ... مبلغ ودیعه نزد شما قرار دارد. با توجه به پایان مدت اجاره و آمادگی اینجانب برای تحویل مورد اجاره، تقاضا دارم نسبت به استرداد مبلغ ودیعه هم‌زمان با تحویل کلید اقدام فرمایید.\n\nاین متن نمونه است و باید با اطلاعات واقعی پرونده تکمیل و بازبینی شود.") }
+private fun DocumentDetailScreen(
+    api: HsaiApiClient,
+    doc: DocumentItem?,
+    onNotify: (String) -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var content by rememberSaveable(doc?.id) { mutableStateOf(doc?.content ?: "") }
+    var saving by remember { mutableStateOf(false) }
+
+    if (doc == null) {
+        ScreenColumn { InfoBanner("سندی انتخاب نشده است.") }
+        return
+    }
+
     ScreenColumn {
-        ScreenHeading("پیش‌نویس سند", "اظهارنامه مطالبه ودیعه")
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { SmallBadge("قابل ویرایش", gold = true); SmallBadge("Word / A4") }
-        GlassCard { OutlinedTextField(value = content, onValueChange = { content = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 310.dp), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Vazir, fontSize = 10.sp, lineHeight = 20.sp, color = Color(0xFFE8ECEE)), shape = RoundedCornerShape(13.dp), colors = TextFieldDefaults.colors(focusedContainerColor = Ink2, unfocusedContainerColor = Ink2, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)) }
+        ScreenHeading("پیش‌نویس سند", doc.title)
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { SmallBadge(doc.docType, gold = true); SmallBadge("Word / A4") }
+        GlassCard {
+            OutlinedTextField(
+                value = content,
+                onValueChange = { content = it },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 310.dp),
+                textStyle = TextStyle(fontFamily = Vazir, fontSize = 10.sp, lineHeight = 20.sp, color = Color(0xFFE8ECEE)),
+                shape = RoundedCornerShape(13.dp),
+                colors = TextFieldDefaults.colors(focusedContainerColor = Ink2, unfocusedContainerColor = Ink2, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GoldButton("ذخیره تغییرات", modifier = Modifier.weight(1f)) { onNotify("ذخیره سند در نسخه متصل فعال می‌شود") }
-            OutlinedButton(onClick = { onNotify("دریافت DOCX در نسخه متصل از /documents/{id}/docx") }, shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Border)) { Text("دریافت Word", fontFamily = Vazir, fontSize = 9.sp, color = GoldLight) }
+            GoldButton(if (saving) "در حال ذخیره..." else "ذخیره تغییرات", enabled = !saving, modifier = Modifier.weight(1f)) {
+                saving = true
+                scope.launch {
+                    val res = api.updateDocument(doc.id, content)
+                    saving = false
+                    if (res.ok) onNotify("تغییرات ذخیره شد") else onNotify(res.error ?: "خطا در ذخیره سند")
+                }
+            }
+            OutlinedButton(onClick = { onOpenUrl(api.getDocumentDocxUrl(doc.id)) }, shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Border)) {
+                Text("دریافت Word", fontFamily = Vazir, fontSize = 9.sp, color = GoldLight)
+            }
         }
         Text("پیش‌نویس خودکار به سامانه عدل‌ایران ارسال نمی‌شود.", color = Muted, fontFamily = Vazir, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun DeadlinesScreen(onNotify: (String) -> Unit) {
+private fun DeadlinesScreen(
+    api: HsaiApiClient,
+    isLoggedIn: Boolean,
+    onNavigate: (String) -> Unit,
+    onNotify: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var deadlines by remember { mutableStateOf<List<DeadlineItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var showForm by remember { mutableStateOf(false) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var dueDate by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+
+    fun reload() {
+        if (!isLoggedIn) {
+            loading = false
+            return
+        }
+        scope.launch {
+            loading = true
+            val res = api.fetchDeadlines()
+            if (res.ok && res.data != null) deadlines = res.data
+            loading = false
+        }
+    }
+
+    LaunchedEffect(isLoggedIn) { reload() }
+
     ScreenColumn {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { ScreenHeading("تقویم پرونده", "مهلت‌های قانونی", "یادآورهای مهم پرونده را از دست ندهید.") }
-            IconButton(onClick = { onNotify("فرم افزودن مهلت در نسخه متصل باز می‌شود") }) { Icon(Icons.Outlined.Add, null, tint = GoldLight) }
+            Column(Modifier.weight(1f)) { ScreenHeading("تقویم پرونده", "مهلت‌های قانونی", "یادآورهای مهم پرونده را ثبت و پیگیری کنید.") }
+            IconButton(onClick = { showForm = !showForm }) { Icon(Icons.Outlined.Add, null, tint = GoldLight) }
         }
-        GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("آذر ۱۴۰۵", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f)); SmallBadge("۳ مهلت فعال", gold = true) }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("ش ۱۳", "ی ۱۴", "د ۱۵", "س ۱۶", "چ ۱۷", "پ ۱۸", "ج ۱۹").forEachIndexed { index, day -> Surface(shape = RoundedCornerShape(12.dp), color = if (index == 2) Color(0x22CE9F58) else Ink2, border = BorderStroke(1.dp, if (index == 2) Color(0x66CE9F58) else Border), modifier = Modifier.weight(1f)) { Text(day, textAlign = TextAlign.Center, color = if (index == 2) GoldLight else Muted, fontFamily = Vazir, fontSize = 8.sp, modifier = Modifier.padding(vertical = 9.dp)) } } }
+        if (showForm) {
+            GlassCard {
+                Text("افزودن مهلت جدید", color = GoldLight, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                SimpleField(title, { title = it }, "عنوان مهلت (مثلاً اعتراض به رأی)")
+                SimpleField(dueDate, { dueDate = it }, "تاریخ سررسید (مثلاً 2026-12-20)")
+                SimpleField(notes, { notes = it }, "توضیحات تکمیلی…")
+                GoldButton("ثبت مهلت", modifier = Modifier.fillMaxWidth()) {
+                    if (title.isBlank() || dueDate.isBlank()) {
+                        onNotify("عنوان و تاریخ سررسید الزامی است")
+                        return@GoldButton
+                    }
+                    scope.launch {
+                        val res = api.createDeadline(title, dueDate, notes)
+                        if (res.ok) {
+                            title = ""; dueDate = ""; notes = ""; showForm = false
+                            onNotify("مهلت جدید ثبت شد")
+                            reload()
+                        } else {
+                            onNotify(res.error ?: "خطا در ثبت مهلت")
+                        }
+                    }
+                }
+            }
         }
-        SectionTitle("نزدیک‌ترین مهلت‌ها")
-        GlassCard {
-            AppListRow(Icons.Outlined.CalendarMonth, "اعتراض به رأی غیابی", "۲ روز دیگر · ۱۴ آذر ۱۴۰۵", "امروز") { onNotify("جزئیات مهلت") }
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.CalendarMonth, "تکمیل مدارک پرونده", "۶ روز دیگر · ۱۸ آذر ۱۴۰۵", null) { onNotify("جزئیات مهلت") }
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.CalendarMonth, "پاسخ به اظهارنامه", "۱۲ روز دیگر · ۲۴ آذر ۱۴۰۵", null) { onNotify("جزئیات مهلت") }
+        if (!isLoggedIn) {
+            InfoBanner("برای ثبت و همگام‌سازی مهلت‌های قانونی وارد حساب کاربری شوید.")
+            GoldButton("ورود به حساب", modifier = Modifier.fillMaxWidth()) { onNavigate("login") }
+        } else if (loading) {
+            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        } else if (deadlines.isEmpty()) {
+            InfoBanner("مهلتی ثبت نشده است. با دکمه زیر مهلت جدید اضافه کنید.", Icons.Outlined.AccessTime)
+        } else {
+            GlassCard {
+                deadlines.forEachIndexed { index, item ->
+                    AppListRow(Icons.Outlined.CalendarMonth, item.title, "${item.dueDate} · ${item.notes}".trim(' ', '·'), item.status) {
+                        onNotify("${item.title}: ${item.dueDate}")
+                    }
+                    if (index < deadlines.lastIndex) Divider(color = Border)
+                }
+            }
         }
-        InfoBanner("یادآورها روی همین دستگاه تنظیم می‌شوند؛ اعلان‌ها را در تنظیمات گوشی فعال نگه دارید.", Icons.Outlined.AccessTime)
-        GoldButton("افزودن مهلت", icon = Icons.Outlined.Add, modifier = Modifier.fillMaxWidth()) { onNotify("فرم افزودن مهلت در نسخه متصل باز می‌شود") }
+        GoldButton(if (showForm) "بستن فرم" else "افزودن مهلت", icon = Icons.Outlined.Add, modifier = Modifier.fillMaxWidth()) { showForm = !showForm }
     }
 }
 
 @Composable
-private fun PricingScreen(onNotify: (String) -> Unit) {
+private fun PricingScreen(
+    api: HsaiApiClient,
+    isLoggedIn: Boolean,
+    onNavigate: (String) -> Unit,
+    onNotify: (String) -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var plans by remember { mutableStateOf<List<BillingPlan>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        val res = api.fetchBillingPlans()
+        if (res.ok && res.data != null) {
+            plans = res.data
+            error = null
+        } else {
+            error = res.error
+        }
+        loading = false
+    }
+
     ScreenColumn {
-        ScreenHeading("تعرفه شفاف، بدون هزینه پنهان", "پلن مناسب خودتان را انتخاب کنید", "۳ پیام رایگان ماهانه با ساخت حساب؛ برای شروع نیازی به کارت بانکی نیست.")
-        PlanCard("شهروند · رایگان", "رایگان", "۳ پیام مشاوره در ماه · راهنماهای شهروندی · استناد به قانون", false) { onNotify("پلن رایگان در نسخه متصل از API دریافت می‌شود") }
-        PlanCard("پایه · ماهانه", "۱۹۵٬۰۰۰ تومان", "۱۲۰ پیام · ۱۵ پرونده · ۵ برگه آماده · پشتیبانی ایمیلی", false) { onNotify("پلن و پرداخت در نسخه متصل به API وصل می‌شود") }
-        PlanCard("حرفه‌ای · ماهانه", "۴۹۰٬۰۰۰ تومان", "۵۰۰ پیام · ۵۰ پرونده · ۲۰ برگه رسمی · پشتیبانی سریع‌تر", true) { onNotify("پلن و پرداخت در نسخه متصل به API وصل می‌شود") }
-        PlanCard("سازمانی · ماهانه", "۱٬۲۵۰٬۰۰۰ تومان", "پیام و برگه بدون سقف · پشتیبانی اختصاصی", false) { onNotify("پلن و پرداخت در نسخه متصل به API وصل می‌شود") }
-        InfoBanner("مبالغ این نمونه از صفحه عمومی سایت برداشته شده‌اند؛ اپ نهایی باید قیمت و امکانات را از /billing/plans دریافت کند.")
+        ScreenHeading("تعرفه شفاف، بدون هزینه پنهان", "پلن مناسب خودتان را انتخاب کنید", "قیمت‌ها و امکانات به‌صورت زنده از سرور حق‌سنج دریافت می‌شوند.")
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Gold) }
+        } else if (error != null) {
+            InfoBanner(error!!)
+        } else {
+            plans.forEach { plan ->
+                val formattedPrice = if (plan.priceToman <= 0L) "رایگان" else "${NumberFormat.getNumberInstance(Locale.US).format(plan.priceToman)} تومان"
+                PlanCard(
+                    name = plan.name,
+                    price = formattedPrice,
+                    features = plan.features.joinToString(" · "),
+                    featured = plan.isPopular,
+                    badge = plan.badgeText
+                ) {
+                    if (!isLoggedIn) {
+                        onNotify("برای خرید اشتراک ابتدا وارد حساب شوید")
+                        onNavigate("login")
+                        return@PlanCard
+                    }
+                    scope.launch {
+                        val res = api.checkoutPlan(plan.slug)
+                        if (res.ok && !res.data.isNullOrBlank()) {
+                            onOpenUrl(res.data)
+                        } else {
+                            onNotify(res.error ?: "خطا در اتصال به درگاه پرداخت")
+                        }
+                    }
+                }
+            }
+        }
         Text("۷ روز ضمانت بازگشت وجه، مطابق شرایط اعلام‌شده در سایت.", color = Muted, fontFamily = Vazir, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun PlanCard(name: String, price: String, features: String, featured: Boolean, onClick: () -> Unit) {
+private fun PlanCard(name: String, price: String, features: String, featured: Boolean, badge: String, onClick: () -> Unit) {
     Surface(shape = RoundedCornerShape(18.dp), color = Panel, border = BorderStroke(1.dp, if (featured) Color(0x99CE9F58) else Border), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(name, color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f)); if (featured) SmallBadge("پیشنهاد ما", gold = true) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                if (badge.isNotBlank()) SmallBadge(badge, gold = featured)
+            }
             Text(price, color = GoldLight, fontFamily = Vazir, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
             Text(features, color = Muted, fontFamily = Vazir, fontSize = 9.sp, lineHeight = 17.sp)
-            if (featured) GoldButton("انتخاب پلن", modifier = Modifier.fillMaxWidth(), onClick = onClick) else OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Border)) { Text("مشاهده پلن", color = GoldLight, fontFamily = Vazir, fontSize = 10.sp) }
+            if (featured) GoldButton("انتخاب و پرداخت", modifier = Modifier.fillMaxWidth(), onClick = onClick)
+            else OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Border)) {
+                Text("انتخاب پلن", color = GoldLight, fontFamily = Vazir, fontSize = 10.sp)
+            }
         }
     }
 }
 
 @Composable
-private fun AccountScreen(onNavigate: (String) -> Unit, onNotify: (String) -> Unit) {
+private fun AccountScreen(
+    isLoggedIn: Boolean,
+    profile: UserProfile,
+    onNavigate: (String) -> Unit,
+    onLogout: () -> Unit
+) {
+    val progress = if (profile.messageLimit > 0) (profile.usedMessages.toFloat() / profile.messageLimit.toFloat()).coerceIn(0.05f, 1f) else 0.1f
     ScreenColumn {
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                Surface(shape = RoundedCornerShape(16.dp), color = Gold, modifier = Modifier.size(47.dp)) { Box(contentAlignment = Alignment.Center) { Text("ح", color = Ink, fontFamily = Vazir, fontWeight = FontWeight.Black, fontSize = 18.sp) } }
-                Column(Modifier.weight(1f)) { Text("کاربر حق‌سنج", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 12.sp); Text("برای همگام‌سازی وارد شوید", color = Muted, fontFamily = Vazir, fontSize = 9.sp) }
-                GoldButton("ورود", onClick = { onNavigate("login") })
+                Surface(shape = RoundedCornerShape(16.dp), color = Gold, modifier = Modifier.size(47.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(profile.name.firstOrNull()?.toString() ?: "ح", color = Ink, fontFamily = Vazir, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(if (isLoggedIn) profile.name.ifBlank { "کاربر حق‌سنج" } else "کاربر مهمان", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(if (isLoggedIn) profile.email.ifBlank { profile.phone } else "برای همگام‌سازی وارد شوید", color = Muted, fontFamily = Vazir, fontSize = 9.sp)
+                }
+                if (!isLoggedIn) GoldButton("ورود", onClick = { onNavigate("login") })
             }
             Divider(color = Border)
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("وضعیت اشتراک", color = Muted, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.weight(1f)); SmallBadge("رایگان · ۳ پیام ماهانه", gold = true) }
-            Surface(shape = CircleShape, color = Color(0x22FFFFFF), modifier = Modifier.fillMaxWidth().height(5.dp)) { Box(Modifier.fillMaxWidth(.28f).height(5.dp).background(Gold, CircleShape)) }
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("۰ از ۳ پیام استفاده شده", color = Muted, fontFamily = Vazir, fontSize = 8.sp, modifier = Modifier.weight(1f)); Text("ارتقای پلن", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.clickable { onNavigate("pricing") }) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("وضعیت اشتراک", color = Muted, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                SmallBadge(profile.planName, gold = true)
+            }
+            Surface(shape = CircleShape, color = Color(0x22FFFFFF), modifier = Modifier.fillMaxWidth().height(5.dp)) {
+                Box(Modifier.fillMaxWidth(progress).height(5.dp).background(Gold, CircleShape))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${profile.usedMessages} از ${profile.messageLimit} پیام استفاده شده", color = Muted, fontFamily = Vazir, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                Text("ارتقای پلن", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.clickable { onNavigate("pricing") })
+            }
         }
         SectionTitle("حساب و پشتیبانی")
         GlassCard {
-            AppListRow(Icons.Outlined.PersonOutline, "پروفایل و اطلاعات حساب", "نام، ایمیل و شناسه ملی", null) { onNavigate("login") }
-            Divider(color = Border)
             AppListRow(Icons.Outlined.CreditCard, "اشتراک و صورت‌حساب", "پلن، سهمیه و پرداخت‌ها", null) { onNavigate("pricing") }
             Divider(color = Border)
             AppListRow(Icons.Outlined.Description, "اسناد ذخیره‌شده", "اوراق و قراردادهای من", null) { onNavigate("documents") }
@@ -893,78 +1563,213 @@ private fun AccountScreen(onNavigate: (String) -> Unit, onNotify: (String) -> Un
             Divider(color = Border)
             AppListRow(Icons.Outlined.Security, "حریم خصوصی و امنیت", "مدیریت نشست‌ها و اطلاعات", null) { onNavigate("privacy") }
         }
-        OutlinedButton(onClick = { onNotify("نشست فعالی برای خروج وجود ندارد") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Border)) { Text("خروج از حساب", color = Color(0xFFE3A49B), fontFamily = Vazir, fontSize = 10.sp) }
+        if (isLoggedIn) {
+            OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Border)) {
+                Text("خروج از حساب", color = Color(0xFFE3A49B), fontFamily = Vazir, fontSize = 10.sp)
+            }
+        }
         Text("حق‌سنج ابزار تخصصی دستیاری حقوقی است؛ در پرونده‌های حساس متن نهایی را با وکیل بررسی کنید.", color = Muted, fontFamily = Vazir, fontSize = 8.sp, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun LoginScreen(onNavigate: (String) -> Unit, onNotify: (String) -> Unit, onBack: () -> Unit) {
+private fun LoginScreen(
+    api: HsaiApiClient,
+    googleSignInEnabled: Boolean,
+    googleSigninUrl: String,
+    onNavigate: (String) -> Unit,
+    onNotify: (String) -> Unit,
+    onBack: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onLoginSuccess: (UserProfile) -> Unit
+) {
+    val scope = rememberCoroutineScope()
     var identifier by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth()) { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "بازگشت", tint = GoldLight) } }
         Image(painterResource(R.drawable.hsai_logo), contentDescription = "لوگوی حق‌سنج", modifier = Modifier.size(70.dp))
         Text("ورود به میز کار حق‌سنج", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
         Text("با ورود، گفتگوها و پرونده‌های شما همگام می‌شوند.", color = Muted, fontFamily = Vazir, fontSize = 10.sp, textAlign = TextAlign.Center)
         GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("ورود با رمز عبور", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f)); Text("عضویت جدید", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.clickable { onNavigate("register") }) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("ورود با رمز عبور", color = Color.White, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text("عضویت جدید", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.clickable { onNavigate("register") })
+            }
             Text("ایمیل یا شماره موبایل", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp)
             SimpleField(identifier, { identifier = it }, "ایمیل یا شماره موبایل")
             Text("رمز عبور", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp)
-            OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), placeholder = { Text("رمز عبور", fontFamily = Vazir, fontSize = 10.sp, color = Muted) }, shape = RoundedCornerShape(13.dp), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Vazir, fontSize = 10.sp, color = Color.White), colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                placeholder = { Text("رمز عبور", fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
+                shape = RoundedCornerShape(13.dp),
+                textStyle = TextStyle(fontFamily = Vazir, fontSize = 10.sp, color = Color.White),
+                colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)
+            )
             Text("فراموشی رمز عبور؟", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp, modifier = Modifier.align(Alignment.Start).clickable { onNavigate("forgot") })
-            GoldButton("ورود به حساب کاربری", modifier = Modifier.fillMaxWidth()) { onNotify("ورود به API در مرحله اتصال انجام می‌شود؛ رمز واقعی را در پیش‌نمایش وارد نکنید") }
-            OutlinedButton(onClick = { onNotify("ورود گوگل پس از تنظیم OAuth فعال می‌شود") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Border)) { Text("G   ورود با حساب گوگل", color = Color(0xFFE6EAEB), fontFamily = Vazir, fontSize = 10.sp) }
+            GoldButton(if (loading) "در حال ورود..." else "ورود به حساب کاربری", enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+                if (identifier.isBlank() || password.isBlank()) {
+                    onNotify("ایمیل/موبایل و رمز عبور را وارد کنید")
+                    return@GoldButton
+                }
+                loading = true
+                scope.launch {
+                    val res = api.login(identifier, password)
+                    loading = false
+                    if (res.ok && res.data != null) {
+                        onLoginSuccess(res.data.second)
+                    } else {
+                        onNotify(res.error ?: "نام کاربری یا رمز عبور نادرست است")
+                    }
+                }
+            }
+            if (googleSignInEnabled) {
+                OutlinedButton(onClick = { onOpenUrl(googleSigninUrl) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Border)) {
+                    Text("G   ورود با حساب گوگل", color = Color(0xFFE6EAEB), fontFamily = Vazir, fontSize = 10.sp)
+                }
+            }
         }
         InfoBanner("رمز خود را فقط در اپ رسمی وارد کنید؛ پشتیبانی هرگز رمز حساب را درخواست نمی‌کند.", Icons.Outlined.Lock)
-        Text("با ورود، شرایط استفاده و حریم خصوصی حق‌سنج را می‌پذیرید.", color = Muted, fontFamily = Vazir, fontSize = 8.sp, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun RegisterScreen(onNotify: (String) -> Unit, onBack: () -> Unit) {
+private fun RegisterScreen(
+    api: HsaiApiClient,
+    onNotify: (String) -> Unit,
+    onBack: () -> Unit,
+    onRegisterSuccess: (UserProfile) -> Unit
+) {
+    val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf("") }
     var identifier by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+
     ScreenColumn {
         IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "بازگشت", tint = GoldLight) }
         ScreenHeading("ساخت حساب کاربری", "شروع رایگان با حق‌سنج", "۳ پیام رایگان ماهانه با ساخت حساب فعال می‌شود.")
         SimpleField(name, { name = it }, "نام و نام خانوادگی")
-        SimpleField(identifier, { identifier = it }, "شماره موبایل یا ایمیل")
-        OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), placeholder = { Text("رمز عبور", fontFamily = Vazir, fontSize = 10.sp, color = Muted) }, shape = RoundedCornerShape(13.dp), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Vazir, fontSize = 10.sp, color = Color.White), colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold))
-        GoldButton("ساخت حساب و شروع رایگان", modifier = Modifier.fillMaxWidth()) { onNotify("ثبت‌نام در نسخه متصل به /auth/register وصل می‌شود") }
+        SimpleField(identifier, { identifier = it }, "ایمیل یا شماره موبایل")
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            placeholder = { Text("رمز عبور (حداقل ۸ کاراکتر)", fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
+            shape = RoundedCornerShape(13.dp),
+            textStyle = TextStyle(fontFamily = Vazir, fontSize = 10.sp, color = Color.White),
+            colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)
+        )
+        GoldButton(if (loading) "در حال ثبت‌نام..." else "ساخت حساب و شروع رایگان", enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            if (name.isBlank() || identifier.isBlank() || password.length < 6) {
+                onNotify("لطفاً تمام فیلدها را کامل وارد کنید")
+                return@GoldButton
+            }
+            loading = true
+            scope.launch {
+                val res = api.register(name, identifier, password)
+                loading = false
+                if (res.ok && res.data != null) {
+                    onRegisterSuccess(res.data.second)
+                } else {
+                    onNotify(res.error ?: "خطا در ثبت‌نام")
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun ForgotScreen(onNotify: (String) -> Unit, onBack: () -> Unit) {
+private fun ForgotScreen(onNotify: (String) -> Unit, onBack: () -> Unit, onOpenUrl: (String) -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     ScreenColumn {
         IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "بازگشت", tint = GoldLight) }
-        ScreenHeading("بازیابی دسترسی", "رمز عبورتان را فراموش کردید؟", "ایمیل حساب را وارد کنید تا راهنمای بازیابی ارسال شود.")
+        ScreenHeading("بازیابی دسترسی", "رمز عبورتان را فراموش کردید؟", "برای بازیابی امن رمز عبور، صفحه رسمی بازیابی در سایت باز می‌شود.")
         SimpleField(email, { email = it }, "ایمیل حساب")
-        GoldButton("ارسال راهنمای بازیابی", modifier = Modifier.fillMaxWidth()) { onNotify("در نسخه متصل، مسیر بازیابی رمز فعال می‌شود") }
+        GoldButton("ورود به صفحه بازیابی رمز", modifier = Modifier.fillMaxWidth()) {
+            onNotify("انتقال به صفحه بازیابی رمز در hsai.ir")
+            onOpenUrl("https://hsai.ir/forgot-password")
+        }
     }
 }
 
 @Composable
-private fun SupportScreen(onNotify: (String) -> Unit, onNavigate: (String) -> Unit) {
+private fun SupportScreen(
+    api: HsaiApiClient,
+    supportPhone: String,
+    isLoggedIn: Boolean,
+    onNotify: (String) -> Unit,
+    onNavigate: (String) -> Unit,
+    onDial: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var department by rememberSaveable { mutableStateOf("فنی") }
     var subject by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    var tickets by remember { mutableStateOf<List<TicketItem>>(emptyList()) }
+
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn) {
+            val res = api.fetchTickets()
+            if (res.ok && res.data != null) tickets = res.data
+        }
+    }
+
     ScreenColumn {
         ScreenHeading("پشتیبانی حق‌سنج", "چطور می‌توانیم کمک کنیم؟", "درخواست، پیشنهاد یا پیگیری پرداخت را ثبت کنید.")
         GlassCard {
             Text("واحد مربوطه", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SmallBadge("فنی", gold = true); SmallBadge("پرداخت"); SmallBadge("شکایت") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("فنی", "پرداخت", "شکایت").forEach { dept ->
+                    SmallBadge(dept, gold = department == dept) { department = dept }
+                }
+            }
             Text("موضوع", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp)
             SimpleField(subject, { subject = it }, "خلاصه درخواست شما")
             Text("شرح پیام", color = GoldLight, fontFamily = Vazir, fontSize = 9.sp)
             SimpleField(message, { message = it }, "جزئیات را بنویسید…", multiLine = true)
-            GoldButton("ثبت درخواست پشتیبانی", modifier = Modifier.fillMaxWidth()) { onNotify("ثبت تیکت در نسخه متصل به /tickets وصل می‌شود") }
+            GoldButton(if (submitting) "در حال ارسال..." else "ثبت درخواست پشتیبانی", enabled = !submitting, modifier = Modifier.fillMaxWidth()) {
+                if (subject.isBlank() || message.isBlank()) {
+                    onNotify("موضوع و شرح پیام را وارد کنید")
+                    return@GoldButton
+                }
+                submitting = true
+                scope.launch {
+                    val res = api.createTicket(department, subject, message)
+                    submitting = false
+                    if (res.ok) {
+                        subject = ""; message = ""
+                        onNotify("تیکت شما با موفقیت ثبت شد")
+                        val refreshed = api.fetchTickets()
+                        if (refreshed.ok && refreshed.data != null) tickets = refreshed.data
+                    } else {
+                        onNotify(res.error ?: "خطا در ثبت تیکت")
+                    }
+                }
+            }
+        }
+        if (tickets.isNotEmpty()) {
+            SectionTitle("تیکت‌های اخیر شما")
+            GlassCard {
+                tickets.forEachIndexed { index, t ->
+                    AppListRow(Icons.Outlined.SupportAgent, t.subject, "${t.department} · ${t.createdAt}", t.status) {
+                        onNotify("وضعیت تیکت: ${t.status}")
+                    }
+                    if (index < tickets.lastIndex) Divider(color = Border)
+                }
+            }
         }
         GlassCard {
-            AppListRow(Icons.Outlined.SupportAgent, "تماس با پشتیبانی", "۰۲۱-۸۸۹۴۲۱۰۰ · ساعات اداری", null) { onNotify("شماره تماس پشتیبانی سایت") }
+            AppListRow(Icons.Outlined.SupportAgent, "تماس با پشتیبانی", "$supportPhone · ساعات اداری", null) { onDial(supportPhone) }
             Divider(color = Border)
             AppListRow(Icons.Outlined.HelpOutline, "راهنماهای شهروندی", "پاسخ به مسائل پرتکرار", null) { onNavigate("guides") }
         }
@@ -973,22 +1778,27 @@ private fun SupportScreen(onNotify: (String) -> Unit, onNavigate: (String) -> Un
 }
 
 @Composable
-private fun GuidesScreen(onNavigate: (String) -> Unit) {
-    val guideTitles = listOf(
-        "محاسبه مهریه به نرخ روز ۱۴۰۵ و سقف ۱۱۰ سکه" to "خانواده و ارث · ۴ دقیقه",
-        "معنی ابلاغیه ثنا و مهلت اعتراض" to "دادگاه و ابلاغیه · ۳ دقیقه",
-        "شکایت از کلاهبرداری اینترنتی و فیشینگ" to "جرایم سایبری · ۴ دقیقه",
-        "وصول چک برگشتی صیادی" to "چک و بدهی · ۴ دقیقه",
-        "آموزش نوشتن اظهارنامه رسمی" to "اوراق قضایی · ۳ دقیقه",
-        "پس گرفتن پول پیش خانه" to "ملک و اجاره · ۴ دقیقه"
-    )
+private fun GuidesScreen(onOpenGuide: (GuideItem) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val filtered = AllGuides.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) || it.meta.contains(query, ignoreCase = true) }
+
     ScreenColumn {
         ScreenHeading("دانشنامه حقوقی", "راهنمای قدم‌به‌قدم", "قانون، مهلت‌ها، مدارک و قدم اول را به زبان ساده بخوانید.")
-        SearchField("جست‌وجوی موضوع…")
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("جست‌وجوی موضوع…", fontFamily = Vazir, fontSize = 10.sp, color = Muted) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+            shape = RoundedCornerShape(13.dp),
+            textStyle = TextStyle(fontFamily = Vazir, fontSize = 11.sp, color = Color.White),
+            colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedIndicatorColor = Gold, unfocusedIndicatorColor = Border, cursorColor = Gold)
+        )
         GlassCard {
-            guideTitles.forEachIndexed { index, pair ->
-                AppListRow(Icons.Outlined.MenuBook, pair.first, pair.second, "راهنما") { onNavigate("guide") }
-                if (index < guideTitles.lastIndex) Divider(color = Border)
+            filtered.forEachIndexed { index, guide ->
+                AppListRow(Icons.Outlined.MenuBook, guide.title, guide.meta, "راهنما") { onOpenGuide(guide) }
+                if (index < filtered.lastIndex) Divider(color = Border)
             }
         }
         InfoBanner("راهنماهای عمومی جایگزین بررسی تخصصی پرونده نیستند.")
@@ -996,33 +1806,60 @@ private fun GuidesScreen(onNavigate: (String) -> Unit) {
 }
 
 @Composable
-private fun GuideDetailScreen(onNavigate: (String) -> Unit) {
+private fun GuideDetailScreen(guide: GuideItem, onAskAboutGuide: (GuideItem) -> Unit) {
     ScreenColumn {
-        ScreenHeading("راهنمای شهروندی · دادگاه و ابلاغیه", "معنی ابلاغیه ثنا و مهلت اعتراض")
+        ScreenHeading("راهنمای شهروندی · ${guide.meta}", guide.title)
         GlassCard {
-            SmallBadge("راهنمای ۳ دقیقه‌ای", gold = true)
-            Text("وقتی پیامک قضایی دریافت می‌کنید، ابتدا متن ابلاغیه را از مسیر رسمی بررسی کنید. نوع ابلاغ، تاریخ مشاهده و مهلت درج‌شده می‌تواند در اقدام بعدی اثر داشته باشد.", color = Color(0xFFE2E8EA), fontFamily = Vazir, fontSize = 10.sp, lineHeight = 20.sp)
+            SmallBadge("راهنمای کاربردی", gold = true)
+            Text(guide.summary, color = Color(0xFFE2E8EA), fontFamily = Vazir, fontSize = 10.sp, lineHeight = 20.sp)
             Divider(color = Border)
             Text("گام‌های پیشنهادی", color = GoldLight, fontFamily = Vazir, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            Text("۱. نوع برگه و مرجع صادرکننده را بخوانید.\n۲. تاریخ ابلاغ و مهلت ذکرشده را یادداشت کنید.\n۳. اگر متن نامفهوم است، آن را با اطلاعات هویتی پوشانده و تحلیل کنید.", color = Muted, fontFamily = Vazir, fontSize = 9.sp, lineHeight = 19.sp)
+            Text(guide.steps, color = Muted, fontFamily = Vazir, fontSize = 9.sp, lineHeight = 19.sp)
         }
-        InfoBanner("برای تصمیم درباره پرونده، متن رسمی ابلاغیه و مهلت قانونی را کنترل کنید.")
-        GoldButton("پرسش درباره این موضوع", icon = Icons.Outlined.ChatBubbleOutline, modifier = Modifier.fillMaxWidth()) { onNavigate("chat") }
+        GoldButton("پرسش درباره این موضوع", icon = Icons.Outlined.ChatBubbleOutline, modifier = Modifier.fillMaxWidth()) { onAskAboutGuide(guide) }
     }
 }
 
 @Composable
-private fun PrivacyScreen(onNotify: (String) -> Unit) {
+private fun PrivacyScreen(
+    api: HsaiApiClient,
+    isLoggedIn: Boolean,
+    onNotify: (String) -> Unit,
+    onSessionsRevoked: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
     ScreenColumn {
-        ScreenHeading("امنیت و حریم خصوصی", "اطلاعات شما مهم است", "تنظیمات امنیتی و توضیح استفاده از داده‌ها.")
+        ScreenHeading("امنیت و حریم خصوصی", "اطلاعات شما مهم است", "تنظیمات امنیتی و مدیریت نشست‌های فعال.")
         GlassCard {
-            AppListRow(Icons.Outlined.Security, "مدیریت نشست‌ها", "نشست‌های فعال حساب را بررسی و لغو کنید", null) { onNotify("پس از اتصال حساب از /auth/sessions/revoke-all استفاده می‌شود") }
+            AppListRow(Icons.Outlined.Security, "مدیریت نشست‌ها", "لغو نشست‌های فعال در تمام دستگاه‌ها", null) {
+                if (!isLoggedIn) onNotify("نشست فعالی وجود ندارد")
+                else scope.launch {
+                    val res = api.revokeAllSessions()
+                    if (res.ok) {
+                        onSessionsRevoked()
+                        onNotify("تمام نشست‌های فعال لغو شدند")
+                    } else onNotify(res.error ?: "خطا در لغو نشست‌ها")
+                }
+            }
             Divider(color = Border)
-            AppListRow(Icons.Outlined.CameraAlt, "تحلیل تصویر درجا", "تصویر ارسالی طبق سیاست سرویس ذخیره نمی‌شود", null) { onNotify("سیاست رسانه از API بررسی می‌شود") }
-            Divider(color = Border)
-            AppListRow(Icons.Outlined.Lock, "رمز عبور", "رمز قوی انتخاب کنید و به اشتراک نگذارید", null) { onNotify("مدیریت رمز در صفحه پروفایل") }
+            AppListRow(Icons.Outlined.CameraAlt, "تحلیل تصویر درجا", "تصویر ارسالی طبق سیاست سرویس ذخیره نمی‌شود", null) { onNotify("سیاست عدم ذخیره تصویر فعال است") }
         }
-        InfoBanner("برای درخواست حذف داده یا کمک امنیتی از پشتیبانی رسمی استفاده کنید.")
-        OutlinedButton(onClick = { onNotify("لغو همه نشست‌ها در نسخه متصل فعال می‌شود") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Border)) { Text("لغو همه نشست‌ها", color = GoldLight, fontFamily = Vazir, fontSize = 10.sp) }
+        OutlinedButton(
+            onClick = {
+                if (!isLoggedIn) onNotify("نشست فعالی وجود ندارد")
+                else scope.launch {
+                    val res = api.revokeAllSessions()
+                    if (res.ok) {
+                        onSessionsRevoked()
+                        onNotify("تمام نشست‌های فعال لغو شدند")
+                    } else onNotify(res.error ?: "خطا در لغو نشست‌ها")
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(13.dp),
+            border = BorderStroke(1.dp, Border)
+        ) {
+            Text("لغو همه نشست‌ها", color = GoldLight, fontFamily = Vazir, fontSize = 10.sp)
+        }
     }
 }
