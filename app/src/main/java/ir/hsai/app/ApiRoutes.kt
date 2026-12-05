@@ -15,6 +15,8 @@ object ApiRoutes {
     const val OTP_VERIFY = "auth/otp/verify"
     const val REFRESH = "auth/refresh"
     const val LOGOUT = "auth/logout"
+    const val REVOKE_ALL_SESSIONS = "auth/sessions/revoke-all"
+    const val GOOGLE_AUTH = "auth/google"
     const val ME = "me"
 
     const val CHAT = "chat"

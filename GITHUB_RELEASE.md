@@ -1,23 +1,46 @@
-# انتشار پیش‌نمایش از طریق GitHub Actions
+# انتشار نسخه Release از طریق GitHub Actions
 
-در این نشست امکان ساخت مخزن یا انتشار مستقیم در GitHub ندارم؛ اتصال GitHub برای این گفت‌وگو در دسترس نیست و توکن شخصی که در پیام آمده را استفاده نمی‌کنم. فایل workflow آماده است تا پس از انتقال پروژه به مخزن GitHub، خود GitHub بیلد و Release پیش‌نمایش را انجام دهد.
+گردش‌کار `.github/workflows/android-release.yml` برای اجرای خودکار آزمون‌ها، بررسی Lint و ساخت و انتشار **`app-release.apk`** و **`app-release.aab`** پیکربندی شده است.
 
-1. توکن شخصی ارسال‌شده را در تنظیمات GitHub **Revoke** کنید؛ چون داخل گفت‌وگو افشا شده است.
-2. یک مخزن خالی در حساب خود بسازید و محتوای `haqsanj-android` را به آن push کنید. هیچ PAT را داخل فایل، URL یا commit قرار ندهید.
-3. در مخزن، Actions را فعال نگه دارید.
-4. یک tag مانند `v0.1.0` بسازید و push کنید. Workflow مسیر `.github/workflows/android-release.yml` با `GITHUB_TOKEN` داخلی GitHub، APK پیش‌نمایش را می‌سازد و Release ایجاد می‌کند.
+---
 
-نمونهٔ دستورات محلی (بدون قراردادن توکن در command):
+## رفتار گردش‌کار CI/CD
+
+1. **در هر `push` (شاخه‌های `main` / `master`) و `pull_request`:**
+   - اجرای `./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin`
+   - آزمون‌های واحد به‌صورت آفلاین با `MockWebServer` اجرا می‌شوند و به شبکهٔ تولید وابسته نیستند.
+   - گزارش Lint (`lint-results-debug.html` و `lint-results-debug.xml`) به‌عنوان Artifact ذخیره می‌شود.
+2. **اجرای دستی (`workflow_dispatch`):**
+   - دارای ورودی اختیاری `run_live_api_tests` (پیش‌فرض: `false`). با فعال کردن آن، آزمون‌های دود زنده (`-PrunLiveApiTests=true`) علیه `https://hsai.ir/api/v1/` نیز اجرا می‌شوند.
+   - خروجی‌های `app-release.apk` و `app-release.aab` ساخته و در Artifacts بارگذاری می‌شوند.
+3. **در زمان انتشار تگ نسخه (`v*` مانند `v0.2.1`):**
+   - پس از عبور موفق آزمون‌ها و Lint، بسته‌های **`app-release.apk`** و **`app-release.aab`** (با R8 minify و resource shrinking) ساخته می‌شوند.
+   - یک GitHub Release ایجاد شده و هر دو فایل `app-release.apk` و `app-release.aab` ضمیمه می‌شوند.
+
+---
+
+## تنظیم GitHub Secrets برای امضای رسمی Release
+
+برای اینکه بیلدهای تگ `v*` با کلید انتشار رسمی امضا شوند، چهار Secret زیر را در تنظیمات مخزن (`Settings > Secrets and variables > Actions`) اضافه کنید:
+
+| نام Secret | توضیح |
+|---|---|
+| `HSAI_KEYSTORE_BASE64` | خروجی Base64 فایل keystore (بدون فاصله یا خط اضافه: `base64 -w 0 release.jks`) |
+| `HSAI_KEYSTORE_PASSWORD` | رمز فایل keystore (`storePassword`) |
+| `HSAI_KEY_ALIAS` | نام مستعار کلید (`keyAlias`) |
+| `HSAI_KEY_PASSWORD` | رمز کلید (`keyPassword`) |
+
+> در حین اجرا، keystore به‌صورت موقت در پوشهٔ موقت Runner رمزگشایی می‌شود و پس از پایان بیلد در مرحلهٔ `if: always()` فوراً حذف می‌گردد. اگر این Secretها تنظیم نشده باشند، `assembleRelease` و `bundleRelease` با کلید `debug` امضا می‌شوند (مناسب آزمایش داخلی، نه انتشار در مارکت‌ها).
+
+---
+
+## نمونهٔ دستورات انتشار نسخه جدید
 
 ```bash
-git init
-git add .
-git commit -m "Initial HaqSanj Android UI preview"
-git branch -M main
-git remote add origin <آدرس مخزن خالی که خودتان ساخته‌اید>
-git push -u origin main
-git tag v0.1.0
-git push origin v0.1.0
+git checkout main
+git pull
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
-> این workflow فعلاً `app-debug.apk` را با برچسب **UI Preview** منتشر می‌کند. APK آن امضای debug دارد و برای انتشار production/فروشگاه مناسب نیست. پیش از release تولید باید API و آزمون‌ها تکمیل و signing key در GitHub Secrets تنظیم شود.
+> **توصیهٔ امنیتی:** هیچ‌گاه فایل `.jks`/`.keystore`، رمزها یا Personal Access Token (PAT) را داخل مخزن commit نکنید.
